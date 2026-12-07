@@ -14,10 +14,4 @@ sealed interface Panel {
     data class CommanderInfo(val id: Int, val commander: Int) : Panel
 
     data class Damage(val commander: Int, val target: Int, val correction: Boolean = false) : Panel
-
-    data class Counters(val id: Int) : Panel
-
-    data class Count(val id: Int, val key: String) : Panel
-
-    data class Custom(val id: Int) : Panel
 }

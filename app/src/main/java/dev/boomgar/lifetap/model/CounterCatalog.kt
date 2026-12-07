@@ -4,7 +4,16 @@ package dev.boomgar.lifetap.model
 enum class CounterSymbol {
     POISON,
     ENERGY,
+    EXPERIENCE,
     RADIATION,
+    TICKETS,
+    ACORNS,
+    SPEED,
+    RING,
+    STORM,
+    FLAME,
+    SHIELD,
+    HEART,
     TEXT,
 }
 
@@ -22,13 +31,16 @@ object CounterCatalog {
         listOf(
             CounterDefinition("Poison", "Po", CounterSymbol.POISON),
             CounterDefinition("Energy", "En", CounterSymbol.ENERGY),
-            CounterDefinition("Experience", "XP"),
+            CounterDefinition("Experience", "XP", CounterSymbol.EXPERIENCE),
             CounterDefinition("Radiation", "Ra", CounterSymbol.RADIATION),
-            CounterDefinition("Tickets", "Ti"),
-            CounterDefinition("Acorns", "Ac"),
-            CounterDefinition("Speed", "Sp"),
-            CounterDefinition("Ring", "Ri"),
-            CounterDefinition("Storm", "St"),
+            CounterDefinition("Tickets", "Ti", CounterSymbol.TICKETS),
+            CounterDefinition("Acorns", "Ac", CounterSymbol.ACORNS),
+            CounterDefinition("Speed", "Sp", CounterSymbol.SPEED),
+            CounterDefinition("Ring", "Ri", CounterSymbol.RING),
+            CounterDefinition("Storm", "St", CounterSymbol.STORM),
+            CounterDefinition("Flame", "Fl", CounterSymbol.FLAME),
+            CounterDefinition("Shield", "Sh", CounterSymbol.SHIELD),
+            CounterDefinition("Heart", "He", CounterSymbol.HEART),
         )
     private val byKey = builtIns.associateBy { it.key }
 

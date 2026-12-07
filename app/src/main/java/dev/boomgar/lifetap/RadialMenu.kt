@@ -12,11 +12,14 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
     private var animator: ValueAnimator? = null
     private var depth = 0f
     private var destination = 0f
+    private val singleRing
+        get() = outer == Action.DISABLE || counterMenu != null
+
     val progress
-        get() = if (outer == Action.DISABLE) 0f else depth.coerceAtMost(1f)
+        get() = if (singleRing) 0f else depth.coerceAtMost(1f)
 
     val outerProgress
-        get() = if (outer == Action.DISABLE) depth else (depth - 1f).coerceAtLeast(0f)
+        get() = if (singleRing) depth else (depth - 1f).coerceAtLeast(0f)
 
     val open
         get() = destination > 0f
@@ -27,6 +30,20 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
     var outer: Action? = null
         private set
 
+    var counterMenu: CounterMenu? = null
+        private set
+
+    fun counters(id: Int, key: String? = null) {
+        counterMenu = CounterMenu(id, key)
+        outer = Action.COUNTERS
+        animateTo(1f)
+    }
+
+    fun name(draft: CounterName?) {
+        counterMenu = counterMenu?.copy(name = draft)
+        changed()
+    }
+
     var dieResult: DieResult? = null
         private set
 
@@ -35,6 +52,7 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
         when (action) {
             Action.HUB,
             Action.BACKGROUND -> true
+            in counterActions -> counterMenu != null && open && depth == 1f
             Action.MENU -> false
             Action.DICE,
             Action.RESTART,
@@ -76,7 +94,10 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
         if (open) back() else animateTo(1f)
     }
 
-    fun back() = animateTo(if (destination == 2f) 1f else 0f)
+    fun back() {
+        val draft = counterMenu?.name
+        if (draft != null) name(draft.back()) else animateTo(if (destination == 2f) 1f else 0f)
+    }
 
     fun close() = animateTo(0f)
 
@@ -90,8 +111,9 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
 
     private fun frame(value: Float) {
         depth = value
-        val base = if (outer == Action.DISABLE) 0f else 1f
+        val base = if (singleRing) 0f else 1f
         if (depth <= base && destination <= base) {
+            counterMenu = null
             outer = null
             dieResult = null
         }

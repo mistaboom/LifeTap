@@ -72,7 +72,23 @@ internal class TableCommands(
                 if (!game.playing && seat.commanders.isEmpty()) change(game.addCommander(t.id))
             }
             Action.CROWN -> if (held) show(Panel.CommanderInfo(t.id, t.commander))
-            Action.COUNTERS -> show(Panel.Counters(t.id))
+            Action.COUNTER_PICK,
+            Action.COUNTER_SAVE,
+            Action.COUNTER_UP,
+            Action.COUNTER_DOWN -> {
+                val amount = if (held) 10 else 1
+                val delta = if (t.action == Action.COUNTER_DOWN) -amount else amount
+                val next = game.adjustCounter(t.id, t.key, delta)
+                if (next != game) {
+                    change(next)
+                    feedback()
+                }
+            }
+            Action.COUNTERS,
+            Action.COUNTER_VALUE,
+            Action.COUNTER_CUSTOM,
+            Action.COUNTER_CHAR,
+            Action.COUNTER_CANCEL -> Unit
             Action.DIVIDER -> Unit
         }
     }

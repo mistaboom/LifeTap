@@ -33,6 +33,14 @@ internal enum class Action {
     COMMANDERS,
     CROWN,
     COUNTERS,
+    COUNTER_VALUE,
+    COUNTER_PICK,
+    COUNTER_CUSTOM,
+    COUNTER_CHAR,
+    COUNTER_SAVE,
+    COUNTER_CANCEL,
+    COUNTER_UP,
+    COUNTER_DOWN,
     DAMAGE_TOTAL,
     UP,
     DOWN,
@@ -48,14 +56,18 @@ internal data class Target(
     val caption: String = "",
     val ray: Int = -1,
     val sides: Int = 0,
+    val key: String = "",
 ) {
     val hitRadius
         get() =
             if (action == Action.DAMAGE_TOTAL) radius
             else max(TableMetrics.minimumHitRadius, radius)
 
-    private val extension
-        get() = if (action == Action.COUNTERS && caption.isNotEmpty()) radius * .7f else 0f
+    val extension
+        get() =
+            if (action == Action.COUNTER_VALUE || action == Action.DAMAGE_TOTAL)
+                radius * TableMetrics.flagExtension
+            else 0f
 
     // Project the actual touch shape onto each screen axis for accessibility bounds.
     private fun extent(along: Float) = hitRadius + abs(along) * extension
@@ -66,10 +78,12 @@ internal data class Target(
     val halfHeight
         get() = extent(direction(angle).y)
 
-    fun contains(point: Pt): Boolean {
+    fun distanceToSpine(point: Pt): Float {
         val offset = (point - at).rotate(-angle)
-        return hypot(max(0f, abs(offset.x) - extension), offset.y) <= hitRadius
+        return hypot(max(0f, abs(offset.x) - extension), offset.y)
     }
+
+    fun contains(point: Pt) = distanceToSpine(point) <= hitRadius
 }
 
 internal data class CommanderDisplay(val owner: Player, val commander: Commander, val number: Int)
@@ -86,8 +100,7 @@ private fun Player.sameControls(other: Player): Boolean =
     this === other ||
         (id == other.id &&
             rotation == other.rotation &&
-            counters == other.counters &&
-            pinned == other.pinned &&
+            counters.keys.toList() == other.counters.keys.toList() &&
             commanders.size == other.commanders.size &&
             commanders.indices.all { commanders[it].id == other.commanders[it].id })
 
@@ -104,22 +117,32 @@ private class SeatEndpoints(
     outerRadius: Float,
     rowIds: List<Int>,
 ) {
+    private val keys = player.counters.keys.toList()
     private val closed =
         SeatPlacement(board, index, player, dividers)
             .layout(playing)
-            .withDamageRow(board, index, TableMetrics.playHubRadius, rowIds)
+            .withDamageRow(
+                board,
+                index,
+                if (playing) TableMetrics.playHubRadius else TableMetrics.setupHubRadius,
+                rowIds,
+                counterKeys = keys,
+                dividers = if (playing) emptyList() else dividers,
+            )
     private val open by
         lazy(LazyThreadSafetyMode.NONE) {
             if (playing) {
                 val centered =
                     SeatPlacement(board, index, player, emptyList(), radius, closed)
                         .layout(true)
-                        .withDamageRow(board, index, radius, rowIds, closed)
+                        .withDamageRow(board, index, radius, rowIds, closed, keys)
                 RingPlacement(board, index, closed, TableMetrics.playHubRadius, radius)
                     .fit(centered, minimumSize = 25f)
             } else {
                 val centered =
-                    SeatPlacement(board, index, player, emptyList(), radius).layout(false)
+                    SeatPlacement(board, index, player, emptyList(), radius)
+                        .layout(false)
+                        .withDamageRow(board, index, radius, rowIds, closed, keys)
                 RingPlacement(board, index, closed, TableMetrics.setupHubRadius, radius)
                     .fit(centered)
             }
@@ -128,9 +151,16 @@ private class SeatEndpoints(
     private val expanded by
         lazy(LazyThreadSafetyMode.NONE) {
             val centered =
-                SeatPlacement(board, index, player, emptyList(), outerRadius, open)
-                    .layout(true)
-                    .withDamageRow(board, index, outerRadius, rowIds, open)
+                SeatPlacement(
+                        board,
+                        index,
+                        player,
+                        emptyList(),
+                        outerRadius,
+                        if (playing) open else null,
+                    )
+                    .layout(playing)
+                    .withDamageRow(board, index, outerRadius, rowIds, open, keys)
             RingPlacement(board, index, open, radius, outerRadius).fit(centered)
         }
 
@@ -170,6 +200,7 @@ internal class TableLayout(
     val dieResult: DieResult? = null,
     val damageCommander: Int? = null,
     val damageProgress: Float = 0f,
+    val counterMenu: CounterMenu? = null,
 ) {
     val menuProgress = if (game.playing) menuProgress.coerceIn(0f, 1f) else 0f
     val board: Board =
@@ -207,20 +238,38 @@ internal class TableLayout(
         }
 
     private val setupConfirmation = !game.playing && outer == Action.DISABLE
-    private val fullRadius =
-        if (game.playing) min(TableMetrics.outerMenuRadius, min(width, height) * .40f)
-        else expandedRadius
+    private val fullRadius = min(TableMetrics.outerMenuRadius, min(width, height) * .40f)
     val outerProgress =
         if (
-            setupConfirmation ||
+            counterMenu != null ||
+                setupConfirmation ||
                 (this.menuProgress == 1f &&
                     outer in listOf(Action.DICE, Action.RESTART, Action.PENCIL))
         )
             outerProgress.coerceIn(0f, 1f)
         else 0f
-    val outerRadius = ringRadius(menuRadius, fullRadius, this.outerProgress)
+    // The quantity wheel needs only the first expansion. The symbol wheel also uses
+    // part of the second, so each wedge has room for a fingertip.
+    private val counterDepth =
+        this.outerProgress * if (counterMenu?.key == null) TableMetrics.pickerDepth else 1f
+    private val counterInner = counterDepth.coerceAtMost(1f)
+    private val counterOuter = (counterDepth - 1f).coerceAtLeast(0f)
+    val outerRadius =
+        when {
+            counterMenu != null ->
+                ringRadius(
+                    hub.radius + (expandedRadius - hub.radius) * counterInner,
+                    fullRadius,
+                    counterOuter,
+                )
+            setupConfirmation -> ringRadius(menuRadius, expandedRadius, this.outerProgress)
+            else -> ringRadius(menuRadius, fullRadius, this.outerProgress)
+        }
+    val counterDial = counterMenu?.let { menu ->
+        CounterDial(menu, game.players.first { it.id == menu.id }, board.center, outerRadius)
+    }
     val outerButtons =
-        if (this.outerProgress == 0f) emptyList()
+        if (this.outerProgress == 0f || counterMenu != null) emptyList()
         else {
             val ring = (menuRadius + outerRadius) / 2f
             fun button(action: Action, degrees: Float) =
@@ -305,8 +354,17 @@ internal class TableLayout(
                     rowIds[i],
                 )
         }
+    // Take the number from its resting position. Its path stays straight even as the
+    // ring moves the rest of the seat to make room.
+    val counterOrigin = counterMenu?.let { menu ->
+        endpoints[game.players.indexOfFirst { it.id == menu.id }]
+            .at(0f, 0f)
+            .controls
+            .firstOrNull(menu::selects)
+    }
     val normalSeats = endpoints.map { endpoint ->
-        if (setupConfirmation) endpoint.at(this.outerProgress, 0f)
+        if (counterMenu != null) endpoint.at(counterInner, counterOuter)
+        else if (setupConfirmation) endpoint.at(this.outerProgress, 0f)
         else endpoint.at(this.menuProgress, this.outerProgress)
     }
     val damageSource = damageCommander?.let { id ->
@@ -319,19 +377,15 @@ internal class TableLayout(
         if (damageSource == null) normalSeats
         else
             normalSeats.mapIndexed { i, seat ->
-                seat.linkTo(damageSource, board.sectors[i].polygon, damageProgress)
+                seat.linkTo(damageSource, board, i, damageProgress)
             }
     val scorePills = seats.map {
         if (!game.playing || damageSource != null) it.scorePill() else null
     }
     val targets =
-        if (damageSource != null) {
-            // Screen readers can still read damage totals. Direct taps pass through to the slice.
-            seats.flatMap { it.controls } +
-                normalSeats.flatMap { seat ->
-                    seat.controls.filter { it.action == Action.DAMAGE_TOTAL }
-                }
-        } else if (this.menuProgress == 1f || setupConfirmation) menuButtons + outerButtons + hub
+        if (counterDial != null) counterDial.middle + counterDial.wedges
+        else if (damageSource != null) seats.flatMap { it.controls }
+        else if (this.menuProgress == 1f || setupConfirmation) menuButtons + outerButtons + hub
         else seats.flatMap { it.controls } + dividers + hub
 
     fun atCommanderLimit(t: Target) =
@@ -339,10 +393,12 @@ internal class TableLayout(
             game.players.firstOrNull { it.id == t.id }?.commanders?.size == Game.MAX_COMMANDERS
 
     fun readOnly(t: Target) =
-        t.action == Action.DAMAGE_TOTAL ||
-            (t.action == Action.COMMANDERS && atCommanderLimit(t))
+        t.action == Action.DAMAGE_TOTAL || (t.action == Action.COMMANDERS && atCommanderLimit(t))
 
-    fun interactive(t: Target) = !readOnly(t) && !atCommanderLimit(t)
+    fun interactive(t: Target) =
+        !readOnly(t) &&
+            !atCommanderLimit(t) &&
+            !(t.action == Action.COUNTER_SAVE && t.key.isBlank())
 
     private fun divider(i: Int): List<Target> {
         val v = board.ends[i] - board.center
@@ -365,6 +421,9 @@ internal class TableLayout(
     fun seat(id: Int) = seats[game.players.indexOfFirst { it.id == id }]
 
     fun hit(point: Pt): Target {
+        counterDial?.let {
+            return it.hit(point)
+        }
         if (damageSource != null) {
             val index = board.hit(point)
             if (game.players[index].id == damageSource.id) return damageSource
@@ -392,7 +451,7 @@ internal class TableLayout(
         }
         seat.controls
             .filter { it.contains(point) }
-            .minByOrNull { (point - it.at).length() }
+            .minByOrNull { it.distanceToSpine(point) - it.radius }
             ?.let {
                 return it
             }

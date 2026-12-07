@@ -73,6 +73,7 @@ internal class TableView(
                 it.outer == wheel.outer &&
                 it.outerProgress == wheel.outerProgress &&
                 it.dieResult == wheel.dieResult &&
+                it.counterMenu == wheel.counterMenu &&
                 it.damageCommander == damage.commander &&
                 it.damageProgress == damage.progress
         }
@@ -87,6 +88,7 @@ internal class TableView(
                     wheel.dieResult,
                     damage.commander,
                     damage.progress,
+                    wheel.counterMenu,
                 )
                 .also { cached = it }
     }
@@ -182,14 +184,30 @@ internal class TableView(
                 damage.open(t.commander)
                 tick()
             }
-            t.action == Action.HUB && wheel.outer == Action.DISABLE -> wheel.close()
+            t.action == Action.COUNTERS -> wheel.counters(t.id)
+            t.action == Action.COUNTER_VALUE -> wheel.counters(t.id, t.key)
+            t.action == Action.COUNTER_CUSTOM -> wheel.name(CounterName())
+            t.action == Action.COUNTER_CHAR -> wheel.name(wheel.counterMenu?.name?.select(t.key))
+            t.action == Action.COUNTER_CANCEL -> wheel.back()
+            t.action in counterSteps ||
+                t.action == Action.COUNTER_PICK ||
+                t.action == Action.COUNTER_SAVE -> {
+                commands.activate(t, held)
+                val removed = t.key !in current().players.first { it.id == t.id }.counters
+                if (t.action !in counterSteps || removed) wheel.close()
+            }
+            t.action == Action.HUB &&
+                (wheel.outer == Action.DISABLE || wheel.counterMenu != null) -> wheel.close()
             t.action == Action.HUB && current().playing -> wheel.toggle()
             commands.needsDisableConfirmation(t) -> wheel.confirmDisable()
             t.action == Action.CONFIRM_DISABLE -> {
                 commands.activate(t)
                 wheel.close()
             }
-            t.action == Action.BACKGROUND && wheel.visible -> wheel.close()
+            t.action == Action.BACKGROUND && wheel.visible -> {
+                val dial = scene().counterDial
+                if (dial == null || (t.at - dial.center).length() > dial.radius) wheel.close()
+            }
             t.action == Action.CANCEL -> wheel.back()
             t.action == Action.DICE || t.action == Action.RESTART || t.action == Action.PENCIL ->
                 wheel.select(t.action)
@@ -224,14 +242,19 @@ internal class TableView(
             return
         val press = Press(point, layout, t)
         presses[id] = press
-        if (t.action in lifeActions || (t.action == Action.CROWN && !damage.active)) {
+        if (t.action in repeatable || (t.action == Action.CROWN && !damage.active)) {
             val task =
                 object : Runnable {
                     override fun run() {
                         if (presses[id] !== press || press.moved || blocked) return
                         press.held = true
                         activate(t, held = true)
-                        if (t.action in lifeActions && presses[id] === press) postDelayed(this, 520)
+                        if (
+                            t.action in repeatable &&
+                                presses[id] === press &&
+                                wheel.enabled(t.action)
+                        )
+                            postDelayed(this, 520)
                     }
                 }
             press.timer = task
@@ -243,7 +266,7 @@ internal class TableView(
         if (!press.moved && (point - press.start).length() <= slop) return
         val t = press.target
         val initial = press.layout
-        if (t.action in lifeActions && !press.moved) {
+        if (t.action in repeatable && !press.moved) {
             val next = initial.hit(point)
             if (next.id == t.id && next.action == t.action) return
         }
@@ -324,5 +347,7 @@ internal class TableView(
         val draggable =
             setOf(Action.ADD, Action.REMOVE, Action.DIVIDER, Action.ROTATE, Action.CROWN)
         val lifeActions = setOf(Action.UP, Action.DOWN)
+        val counterSteps = setOf(Action.COUNTER_UP, Action.COUNTER_DOWN)
+        val repeatable = lifeActions + counterSteps
     }
 }

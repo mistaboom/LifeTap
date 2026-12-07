@@ -123,9 +123,10 @@ class RoundedOutlineTest {
         val source = playing.players.first().commanders.single().id
         val layout = TableLayout(playing.setDamage(source, 2, 6), 448f, 997f)
         val damage = layout.seats.last().controls.single { it.action == Action.DAMAGE_TOTAL }
+        val number = damage.at + Pt(damage.extension, 0f).rotate(damage.angle)
         assertEquals(
             1,
-            bands(layout, null, LifeTapTheme.Board.dark, damage.at, LifeTapTheme.Text.damage),
+            bands(layout, null, playing.players.first().tint.ink, number, damage.radius * 1.12f),
         )
     }
 

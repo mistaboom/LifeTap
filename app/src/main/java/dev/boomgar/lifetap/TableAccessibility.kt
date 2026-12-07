@@ -25,9 +25,33 @@ private val wheelActions =
     )
 
 // A focused menu button must never turn into Confirm when a ring changes the target list.
-// Leave the low IDs for seat controls and give each wheel action and die a separate ID.
+// Leave the low IDs for seat controls. A letter group and the individual characters it
+// reveals occupy the same wedges, so give the single ASCII characters their own IDs too.
 internal fun Target.virtualId(index: Int): Int =
-    if (action in wheelActions) 1024 + action.ordinal * 128 + sides else index
+    when {
+        action == Action.HUB && id >= 0 -> 8192
+        action in counterActions -> {
+            val item =
+                if (action == Action.COUNTER_CHAR && key.length == 1 && key[0].code < 128)
+                    128 + key[0].code
+                else index
+            8192 + action.ordinal * 256 + item
+        }
+        action in wheelActions -> 1024 + action.ordinal * 128 + sides
+        else -> index
+    }
+
+private fun CounterName.describe(choice: String): String =
+    when {
+        inGroup -> "Type $choice"
+        choice == CounterName.DELETE -> "Delete last character"
+        choice == CounterName.CASE ->
+            if (uppercase) "Switch to lowercase" else "Switch to uppercase"
+        choice == CounterName.SPACE -> "Insert space"
+        choice == "123" -> "Choose a digit"
+        choice == "#?!" -> "Choose punctuation"
+        else -> "Choose a letter, " + choice.toList().joinToString(", ")
+    }
 
 private fun TableLayout.virtualTarget(id: Int): Target? {
     val index = targets.indices.firstOrNull { targets[it].virtualId(it) == id } ?: return null
@@ -42,9 +66,10 @@ internal class TableAccessibility(
     private val motion: TableMotion,
     private val activate: (Target, Boolean) -> Unit,
 ) : ExploreByTouchHelper(host) {
-    private fun visible(t: Target) =
+    private fun TableLayout.visible(t: Target) =
         when {
             motion.roll != null -> t.action == Action.HUB
+            counterDial != null -> t.action == Action.HUB || t.action in counterActions
             motion.wheel.visible -> t.action in wheelActions
             else -> true
         }
@@ -52,13 +77,16 @@ internal class TableAccessibility(
     override fun getVirtualViewAt(x: Float, y: Float): Int {
         val layout = scene()
         val hit = if (motion.roll != null) layout.hub else layout.hit(Pt(x / density, y / density))
-        if (!visible(hit)) return INVALID_ID
+        if (!layout.visible(hit)) return INVALID_ID
         val index = layout.targets.indexOf(hit)
         return if (index >= 0) hit.virtualId(index) else INVALID_ID
     }
 
     override fun getVisibleVirtualViews(ids: MutableList<Int>) {
-        scene().targets.forEachIndexed { index, t -> if (visible(t)) ids.add(t.virtualId(index)) }
+        val layout = scene()
+        layout.targets.forEachIndexed { index, t ->
+            if (layout.visible(t)) ids.add(t.virtualId(index))
+        }
     }
 
     override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
@@ -74,6 +102,8 @@ internal class TableAccessibility(
         val damage = layout.commanders[source?.commander]?.commander?.damage?.get(t.id) ?: 0
         val p = game.players.find { it.id == t.id }
         val prefix = if (p == null) "" else game.label(t.id) + ", " + p.life + " life. "
+        val dial = layout.counterDial
+        val count = p?.counters?.get(t.key) ?: 0
         node.contentDescription =
             prefix +
                 when (t.action) {
@@ -84,6 +114,9 @@ internal class TableAccessibility(
                                 motion.roll?.winner?.let {
                                     game.label(it) + " goes first. Tap to play."
                                 } ?: "Rolling for first player. Tap to reveal."
+                            dial?.menu?.key != null ->
+                                "${dial.menu.key}, ${dial.value}. Finish adjusting counter"
+                            dial != null -> "Close counter picker"
                             motion.wheel.outer == Action.DISABLE -> "Cancel commander removal"
                             motion.wheel.outer != null -> "Back to table menu"
                             motion.wheel.open -> "Close table menu"
@@ -135,7 +168,16 @@ internal class TableAccessibility(
                         val partner = if (from.owner.commanders.size > 1) " ${from.number}" else ""
                         "$amount damage from ${game.label(from.owner.id)}, commander$partner"
                     }
-                    Action.COUNTERS -> "Counters " + t.caption
+                    Action.COUNTERS -> "Open counter picker"
+                    Action.COUNTER_VALUE -> "${t.key}, $count. Adjust counter"
+                    Action.COUNTER_PICK -> "${t.key}, $count. Add one"
+                    Action.COUNTER_CUSTOM -> "Name a custom counter"
+                    Action.COUNTER_CHAR -> requireNotNull(dial?.menu?.name).describe(t.key)
+                    Action.COUNTER_SAVE ->
+                        if (t.key.isBlank()) "Enter a counter name to save" else "Save ${t.key}"
+                    Action.COUNTER_CANCEL -> "Cancel counter name"
+                    Action.COUNTER_UP -> "${t.key}, $count. Add one. Hold for ten."
+                    Action.COUNTER_DOWN -> "${t.key}, $count. Subtract one. Hold for ten."
                     Action.UP ->
                         if (source == null) "Gain one. Hold for ten."
                         else
@@ -147,21 +189,26 @@ internal class TableAccessibility(
                 }
         val readOnly = layout.readOnly(t)
         node.className = if (readOnly) "android.widget.TextView" else "android.widget.Button"
-        node.isEnabled =
-            motion.wheel.enabled(t.action) &&
-                !(t.action == Action.MORE && layout.atCommanderLimit(t))
+        node.isEnabled = motion.wheel.enabled(t.action) && (readOnly || layout.interactive(t))
         node.isSelected = t.action == motion.wheel.outer || t == source
         node.isClickable = node.isEnabled && !readOnly
         if (node.isClickable) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
-        if (motion.roll != null || t.action == Action.ROLL_DIE)
+        if (
+            motion.roll != null ||
+                t.action == Action.ROLL_DIE ||
+                t.action == Action.COUNTER_SAVE ||
+                (t.action == Action.HUB && dial?.menu?.key != null)
+        )
             node.liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         if (
             t.action == Action.UP ||
                 t.action == Action.DOWN ||
+                t.action == Action.COUNTER_UP ||
+                t.action == Action.COUNTER_DOWN ||
                 (t.action == Action.CROWN && source == null)
         ) {
-            node.isLongClickable = true
-            node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
+            node.isLongClickable = node.isClickable
+            if (node.isLongClickable) node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
         }
         fun px(dp: Float) = (dp * density).roundToInt()
         setBoundsInScreenFromBoundsInParent(
@@ -178,13 +225,15 @@ internal class TableAccessibility(
     }
 
     override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
-        val t = scene().virtualTarget(id) ?: return false
+        val layout = scene()
+        val t = layout.virtualTarget(id) ?: return false
         if (
             action != AccessibilityNodeInfo.ACTION_CLICK &&
                 action != AccessibilityNodeInfo.ACTION_LONG_CLICK
         )
             return false
-        if (!visible(t) || !motion.wheel.enabled(t.action) || !scene().interactive(t)) return false
+        if (!layout.visible(t) || !motion.wheel.enabled(t.action) || !layout.interactive(t))
+            return false
         activate(t, action == AccessibilityNodeInfo.ACTION_LONG_CLICK)
         sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
         return true

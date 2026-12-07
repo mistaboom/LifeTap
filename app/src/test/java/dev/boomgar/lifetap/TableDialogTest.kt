@@ -50,19 +50,4 @@ class TableDialogTest {
             assertEquals(4, game.players.first().commanders.single().damage[target])
         }
     }
-
-    @Test
-    fun pinningAnotherCounterPreservesBothAcrossRestart() {
-        val id = game.players.first().id
-        game = game.setCounter(id, "Energy", 5)
-        open(Panel.Counters(id))
-        ui.onNodeWithText("Poison").performScrollTo().performClick()
-        ui.onNodeWithContentDescription("Increase Poison").performClick()
-        ui.onNodeWithText("Show on seat").performClick()
-        ui.runOnIdle {
-            val restored = Game.decode(game.encode()).players.first()
-            assertEquals("Poison", restored.visibleCounter)
-            assertEquals(mapOf("Energy" to 5, "Poison" to 1), restored.counters)
-        }
-    }
 }

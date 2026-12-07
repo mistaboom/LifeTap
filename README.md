@@ -18,13 +18,22 @@ Tap above your total to gain one life or below it to lose one. Directions follow
 
 Tap your crown to deal commander damage. The center button shrinks away. The other crowns, counter buttons and regular counters fade out together. A line connects your crown to each receiving life pill, and a matching outline follows the inside of each receiving slice. Life totals and damage numbers turn toward you.
 
-- In an **outlined slice**, tap the **−** side to deal one commander damage and subtract one life. Tap the **+** side to restore life and remove damage, down to zero damage. The split runs through the rotated life total. Hold either side for tens. The whole slice responds, including the damage circles.
+- In an **outlined slice**, tap the **−** side to deal one commander damage and subtract one life. Tap the **+** side to restore life and remove damage, down to zero damage. The split runs through the rotated life total. Hold either side for tens. The whole slice responds, including the damage flags.
 - Tap anywhere in **your unoutlined slice** to finish. Android Back also works. Everyone’s original orientation returns.
-- Each damage circle matches the crown that dealt the damage. While a crown is selected, its circle also shows zero. When you finish, regular counters return and only positive damage totals stay visible beside them. Tapping a damage circle during normal play leaves life unchanged.
+- Each damage flag shows the source crown and its running total. While a crown is selected, its flag also shows zero. When you finish, regular counters return and only positive damage totals stay visible beside them. Tapping a damage flag during normal play leaves life unchanged.
 - The second partner uses inverted colors on both its crown and its damage circles.
 - Hold a crown during normal play to open its existing tax, cast and damage correction controls.
 
-During normal play, tap the stacked layers to add, pin, or adjust counters. The app saves the current table locally and keeps the screen awake while open. For older saves with more than two commanders per seat, LifeTap keeps the first two and stores a local backup of the original save.
+## Counters
+
+- Tap the stacked layers during setup or play. The center ring faces your seat, with poison at the top. Tap a symbol to add one and close the ring. Tap **Aa** to spell a custom name with the ring and confirm with the green check.
+- Every counter has its own flag. Tap the icon or number to slide the number into the center. Tap **+** above it or **−** below it, relative to your seat. Hold for tens. Decreasing to zero removes the flag.
+- Tap the center number, tap outside the ring, or use Android Back to finish. The number slides back to its icon.
+- Adding flags leaves life totals, crowns and the stack button in place. Flags wrap or shrink to fit the available space. Only opening a central ring moves the surrounding controls.
+
+The app saves the current table locally and keeps the screen awake while open. For older saves with more than two commanders per seat, LifeTap keeps the first two and stores a local backup of the original save.
+
+## Table menu
 
 Tap the center button to expand the radial menu. Totals and controls move aside as each ring opens. The selected icon stays bright and the other actions dim. The center **×** and Android Back close one ring at a time. Tap outside to close both.
 
@@ -54,12 +63,13 @@ On a filesystem without executable permissions, use `bash gradlew` in place of `
 - `LifeTapTheme` defines the table palette, typography, dialog styles, and control surfaces. A table with N seats uses the first N palette entries in order. Change `LifeTapTheme.Pill.darkness` to darken or lighten the shared pills. `TableMetrics` holds dimensions shared by the renderer and the Android-independent layout code.
 - `TableCommands` maps taps, holds, and drags to game updates or editor requests. It runs without an Android device.
 - `TableView` handles Android pointers, timing, and haptics. `TablePainter` renders the board.
-- `DamageRow` fits commander totals beside each counter. Crowded rows wrap or scale down to fit.
+- `DamageRow` fits counter and commander flags around the fixed seat controls.
 - `CommanderMode` handles the temporary crown selection and animation. `CommanderLayout` rotates and fits the linked totals and tap targets.
+- `CounterDial` defines the seat-facing ring and its touch targets. `CounterPainter` draws the ring, flags and moving number. `CounterIcons` holds the vector artwork.
 - `RadialMenu` manages the rings, their animation and the temporary die result. `TableMotion` presents the opening roll. Only the final opening roll is saved.
 - `TableDialog` routes requests to the Compose editors in `dialog`, which share input controls.
 - `MainActivity` owns the current game. `GameStore` reads and writes the local save.
 
-To add a standard numeric tracker, add a definition in `CounterCatalog`. The picker, badge, editor, and save format already support it. Keep existing keys stable because saved games reference them. Custom counters use the same controls.
+To add a standard numeric tracker, add a definition in `CounterCatalog`. Choose an existing symbol or supply a vector path in `CounterIcons`. The picker, flags and editor use the catalog automatically. Keep existing keys stable because saved games reference them. Custom counters use the same controls.
 
 The JVM tests cover game rules, geometry, dialogs, and gestures. The rendering test writes setup and gameplay previews to `app/build/reports/table-preview/`.

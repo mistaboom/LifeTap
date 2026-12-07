@@ -42,14 +42,18 @@ class CommanderLayoutTest {
                     assertFalse(pill.contains(edge + step))
                     assertEquals(0f, (edge - pill.center).rotate(-ray.angle()).y, .01f)
                     val tally =
-                        linked.normalSeats[index].controls.single {
+                        seat.controls.single {
                             it.action == Action.DAMAGE_TOTAL
                         }
                     assertEquals(id, tally.commander)
+                    assertEquals(seat.rotation, tally.angle)
                     assertTrue(linked.hit(tally.at) in seat.controls)
                     assertTrue(linked.readOnly(tally))
                     assertFalse(pill.contains(tally.at))
-                    for (sign in seat.controls) {
+                    for (sign in
+                        seat.controls.filter {
+                            it.action == Action.UP || it.action == Action.DOWN
+                        }) {
                         assertTrue(pill.contains(sign.at))
                         assertEquals(sign, linked.hit(sign.at))
                         val side = if (sign.action == Action.UP) -1f else 1f
@@ -75,7 +79,10 @@ class CommanderLayoutTest {
                 assertEquals(source, hit)
                 continue
             }
-            val signs = layout.seats[index].controls
+            val signs =
+                layout.seats[index].controls.filter {
+                    it.action == Action.UP || it.action == Action.DOWN
+                }
             assertTrue(hit in signs)
             // Either sign is equally close for taps exactly on the split.
             val nearest = signs.minOf { (point - it.at).length() }

@@ -270,6 +270,57 @@ class GameTest {
     }
 
     @Test
+    fun adjustingCountersKeepsTheirOrderAndOnlyChangesTheSelectedSeat() {
+        val custom = "🌙 Night"
+        val added =
+            game
+                .adjustCounter(first.id, custom, 1)
+                .adjustCounter(first.id, "Poison", 1)
+                .adjustCounter(first.id, "Energy", 1)
+        assertEquals(1, added.players.first().counters["Poison"])
+        val restored = Game.decode(added.encode()).adjustCounter(first.id, custom, 2)
+        assertEquals(
+            listOf(custom, "Poison", "Energy"),
+            restored.players.first().counters.keys.toList(),
+        )
+        assertEquals(3, restored.players.first().counters[custom])
+        assertEquals(game.players.drop(1), restored.players.drop(1))
+        assertEquals(first.life, restored.players.first().life)
+        val removed = restored.adjustCounter(first.id, "Poison", -1)
+        assertEquals(listOf(custom, "Energy"), removed.players.first().counters.keys.toList())
+    }
+
+    @Test
+    fun counterChangesCannotOverflowOrCreateNegativeValues() {
+        val full = game.adjustCounter(first.id, "Poison", Int.MAX_VALUE)
+        assertEquals(Int.MAX_VALUE, full.players.first().counters["Poison"])
+        assertEquals(full, full.adjustCounter(first.id, "Poison", 10))
+        assertEquals(game, full.adjustCounter(first.id, "Poison", Int.MIN_VALUE))
+        assertEquals(game, game.adjustCounter(first.id, "Poison", -1))
+        assertEquals(game, game.adjustCounter(first.id, "Poison", 0))
+        assertEquals(game, game.adjustCounter(first.id, " ", 1))
+        assertEquals(game, game.adjustCounter(-1, "Poison", 1))
+    }
+
+    @Test
+    fun removingALegacyCounterClearsItsPinAndEditingRestoresItsSetupValue() {
+        val setup =
+            game.setCounter(first.id, "Custom", 1).update(first.id) { it.copy(pinned = "Custom") }
+        val played =
+            Game.decode(setup.start().encode())
+                .adjustCounter(first.id, "Custom", -1)
+                .adjustCounter(first.id, "Energy", 2)
+        assertEquals(null, played.players.first().pinned)
+        assertEquals(mapOf("Energy" to 2), played.players.first().counters)
+        val restarted = played.newGame()
+        assertEquals(mapOf("Energy" to 0), restarted.players.first().counters)
+        assertTrue(
+            restarted.adjustCounter(first.id, "Energy", -1).players.first().counters.isEmpty()
+        )
+        assertEquals(setup.players, Game.decode(restarted.encode()).edit().players)
+    }
+
+    @Test
     fun oldSavesKeepCounterChoicesAtZeroWhenEditing() {
         val old =
             Game.decode(

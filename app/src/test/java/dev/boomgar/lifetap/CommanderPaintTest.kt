@@ -18,6 +18,12 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CommanderPaintTest {
+    private val Target.iconCenter
+        get() = at + Pt(-extension, 0f).rotate(angle)
+
+    private val Target.numberCenter
+        get() = at + Pt(extension, 0f).rotate(angle)
+
     private fun layout(
         game: Game,
         source: Int? = null,
@@ -169,11 +175,11 @@ class CommanderPaintTest {
     }
 
     @Test
-    fun dealerAndPinnedRecipientCountersFadeAwayAndReturn() {
+    fun bothStacksAndEveryCounterFlagFadeAwayAndReturn() {
         val start =
             Game.create(2)
                 .setCounter(2, "Poison", 3)
-                .update(2) { it.copy(pinned = "Poison") }
+                .setCounter(2, "Energy", 2)
                 .start()
                 .dismissOpeningRoll()
         val source = start.players.first().commanders.single().id
@@ -184,13 +190,14 @@ class CommanderPaintTest {
         val midway = render(layout(game, source, Damage.fadeToolsBy / 2f))
         val active = render(linked)
         val restored = render(normal)
-        assertFalse(linked.targets.any { it.action == Action.COUNTERS })
-        for (seat in normal.seats) {
-            val counter = seat.controls.single { it.action == Action.COUNTERS }
-            // Both the stack icon and the pinned value have bright strokes on a dark pill.
+        val actions = setOf(Action.COUNTERS, Action.COUNTER_VALUE)
+        assertFalse(linked.targets.any { it.action in actions })
+        val counters = normal.targets.filter { it.action in actions }
+        assertEquals(4, counters.size)
+        for (counter in counters) {
             // Once hidden, only the gentle background gradient should remain.
             fun contrast(image: Bitmap): Int {
-                val colors = image.colors(counter.at, counter.radius * .8f).keys
+                val colors = image.colors(counter.numberCenter, counter.radius * .7f).keys
                 return colors.maxOf { Color.green(it) } - colors.minOf { Color.green(it) }
             }
             assertTrue(contrast(before) > contrast(midway))
@@ -202,7 +209,7 @@ class CommanderPaintTest {
     }
 
     @Test
-    fun damageCirclesStayVisibleAndOnlyPositiveTotalsRemainAfterClosing() {
+    fun damageFlagsStayVisibleAndOnlyPositiveTotalsRemainAfterClosing() {
         val start = Game.create(3).start().dismissOpeningRoll()
         val owner = start.players.first()
         val source = owner.commanders.single().id
@@ -211,12 +218,13 @@ class CommanderPaintTest {
         val closed = layout(game)
         for (table in listOf(linked, closed)) {
             val image = render(table)
-            val circles = table.targets.filter { it.action == Action.DAMAGE_TOTAL }
+            val flags = table.targets.filter { it.action == Action.DAMAGE_TOTAL }
             val expected = if (table == linked) setOf(2, 3) else setOf(2)
-            assertEquals(expected, circles.map { it.id }.toSet())
-            for (circle in circles) {
-                val fill = image.colors(circle.at, circle.radius * .8f).maxBy { it.value }.key
+            assertEquals(expected, flags.map { it.id }.toSet())
+            for (flag in flags) {
+                val fill = image.colors(flag.iconCenter, flag.radius * .8f).maxBy { it.value }.key
                 assertEquals(owner.tint.ink, fill)
+                assertTrue(owner.tint.ink in image.colors(flag.numberCenter, flag.radius * .7f))
             }
             image.recycle()
         }
@@ -232,17 +240,15 @@ class CommanderPaintTest {
         for (source in listOf(null, second.id)) {
             val table = layout(game, source)
             val image = render(table)
-            val row = table.normalSeats.last().controls
+            val row = table.seats.last().controls
             val badges =
                 row.filter { it.action == Action.DAMAGE_TOTAL }.associateBy { it.commander }
             assertEquals(setOf(first.id, second.id), badges.keys)
-            val counter = row.single { it.action == Action.COUNTERS }
             val fills = badges.mapValues { (_, badge) ->
-                assertTrue((badge.at - counter.at).length() < 130f)
-                image.colors(badge.at, badge.radius * .8f).maxBy { it.value }.key
+                image.colors(badge.iconCenter, badge.radius * .8f).maxBy { it.value }.key
             }
             assertEquals(owner.tint.ink, fills[first.id])
-            assertNotEquals(fills[first.id], fills[second.id])
+            assertEquals(LifeTapTheme.Board.dark, fills[second.id])
             if (source == null) {
                 for (crown in
                     table.normalSeats.first().controls.filter { it.action == Action.CROWN }) {
@@ -258,8 +264,8 @@ class CommanderPaintTest {
             assertFalse(image.sameAs(updated))
             val badge = badges.getValue(second.id)
             for (bitmap in listOf(image, updated)) Canvas(bitmap)
-                .drawCircle(badge.at.x, badge.at.y, badge.radius + 1f, Paint())
-            assertTrue("Damage should appear only beside counters", image.sameAs(updated))
+                .drawCircle(badge.numberCenter.x, badge.numberCenter.y, badge.radius + 1f, Paint())
+            assertTrue("Only the damage value should change", image.sameAs(updated))
             image.recycle()
             updated.recycle()
         }

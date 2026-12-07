@@ -64,15 +64,7 @@ internal class SeatPlacement(
 
     fun layout(playing: Boolean): SeatLayout {
         val crowns = crownGroups(playing)
-        val badge =
-            player.visibleCounter
-                ?.let { CounterCatalog.resolve(it).badge(player.counters.getValue(it)) }
-                .orEmpty()
-        val counter =
-            Group(
-                listOf(tool(Action.COUNTERS, caption = badge)),
-                w = if (badge.isEmpty()) 0f else (M.counterWidth - M.controlStep) / 2,
-            )
+        val counter = Group(listOf(tool(Action.COUNTERS)))
         val fit =
             (if (closed != null) arrange(crowns, counter, playing, true) else null)
                 ?: arrange(crowns, counter, playing, false)
@@ -251,12 +243,7 @@ internal class RingPlacement(
     private val room = Placement(board.sectors[index].polygon, board.cornerLimits { it })
     private val parts =
         start.controls.map {
-            Obstacle(
-                it.at,
-                clearance =
-                    it.radius *
-                        if (it.action == Action.COUNTERS && it.caption.isNotEmpty()) 1.7f else 1f,
-            )
+            Obstacle(it.at, clearance = it.radius + it.extension)
         } + Obstacle(start.number, clearance = start.size * M.scoreHalfWidth / M.scoreSize)
 
     fun fit(centered: SeatLayout, minimumSize: Float = 60f): SeatLayout {
@@ -322,26 +309,29 @@ internal class RingPlacement(
                 }
             for ((i, at) in positions.withIndex()) {
                 val radius = start.controls[i].radius * (1f - t) + end.controls[i].radius * t
-                if ((at - board.center).length() < ringRadius(inner, outer, t) + radius)
-                    return false
+                val a = start.controls[i]
+                val extension = a.extension * (1f - t) + end.controls[i].extension * t
+                fun separation(from: Pt, extra: Float = 0f): Float {
+                    if (extension + extra == 0f) return (at - from).length()
+                    val local = (at - from).rotate(-start.rotation)
+                    return hypot(max(0f, abs(local.x) - extension - extra), local.y)
+                }
+                if (separation(board.center) < ringRadius(inner, outer, t) + radius) return false
                 when (start.controls[i].action) {
                     Action.UP,
                     Action.DOWN,
                     Action.PRESET_UP,
                     Action.PRESET_DOWN -> Unit
-                    else -> if ((at - number).length() < digits + radius) return false
+                    else -> if (separation(number) < digits + radius) return false
                 }
                 for (j in 0 until i) {
-                    // Totals are readouts. They can sit closer together than touch buttons.
                     val other = start.controls[j]
+                    val extra = other.extension * (1f - t) + end.controls[j].extension * t
                     val spacing =
-                        if (
-                            start.controls[i].action == Action.DAMAGE_TOTAL ||
-                                other.action == Action.DAMAGE_TOTAL
-                        ) {
+                        if (extension + extra > 0f)
                             radius + other.radius * (1f - t) + end.controls[j].radius * t
-                        } else max(M.minimumHitRadius, radius * 1.7f)
-                    if ((at - positions[j]).length() < spacing) return false
+                        else max(M.minimumHitRadius, radius * 1.7f)
+                    if (separation(positions[j], extra) < spacing) return false
                 }
             }
         }

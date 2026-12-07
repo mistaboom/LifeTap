@@ -7,14 +7,19 @@ import kotlin.math.*
 /** Turn the actual tap targets with the digits. Never change the saved seat orientation. */
 internal fun SeatLayout.linkTo(
     source: Target,
-    polygon: List<Pt>,
+    board: Board,
+    index: Int,
     progress: Float,
 ): SeatLayout {
+    val polygon = board.sectors[index].polygon
+    val flags = controls.filter { it.action == Action.DAMAGE_TOTAL }
     val signs = controls.filter { it.action == Action.UP || it.action == Action.DOWN }
-    if (signs.isEmpty() || signs.first().id == source.id) return copy(controls = listOf(source))
+    if (signs.isEmpty() || signs.first().id == source.id)
+        return copy(controls = listOf(source) + flags)
 
     val turn = (source.angle - rotation + 540f) % 360f - 180f
     val facing = if (progress == 1f) source.angle else rotation + turn * progress
+    val turned = turnFlags(flags, facing, board, polygon)
     val axis = direction(facing + 90f)
     val initial = size / M.scoreSize
     // A capsule is a line segment with a disk swept along it. Project that shape onto
@@ -29,17 +34,16 @@ internal fun SeatLayout.linkTo(
         scale = min(scale, clearance / (M.scoreHalfWidth + spine * abs(normal.dot(axis))))
     }
     // Keep the pill clear of damage totals and the fading counter throughout the turn.
-    for (tool in controls) {
-        if (tool.action != Action.COUNTERS && tool.action != Action.DAMAGE_TOTAL) continue
+    val fading = controls.filter {
+        it.action == Action.COUNTERS || it.action == Action.COUNTER_VALUE
+    }
+    for (tool in turned + fading) {
         val ray = tool.at - number
         val distance = ray.length()
         if (distance <= 0f) continue
         val unit = ray * (1f / distance)
         val support = M.scoreHalfWidth + spine * abs(unit.dot(axis))
-        val extra =
-            if (tool.action == Action.COUNTERS && tool.caption.isNotEmpty())
-                .7f * tool.radius * abs(unit.dot(direction(tool.angle)))
-            else 0f
+        val extra = tool.extension * abs(unit.dot(direction(tool.angle)))
         val clearScale = (distance - tool.radius - extra - M.edgeMargin / 2f) / support
         scale = min(scale, clearScale)
     }
@@ -59,6 +63,50 @@ internal fun SeatLayout.linkTo(
                     angle = facing,
                     commander = source.commander,
                 )
-            },
+            } + turned,
     )
+}
+
+/**
+ * Leave each damage flag anchored in its row while it turns toward the dealer. A quarter turn can
+ * point a long cap at the rim or another row, so shorten the flag just enough to clear both. The
+ * original fit returns as the flag turns back.
+ */
+private fun turnFlags(
+    flags: List<Target>,
+    facing: Float,
+    board: Board,
+    polygon: List<Pt>,
+): List<Target> {
+    if (flags.isEmpty()) return flags
+    val axis = direction(facing)
+    val limits = Placement(polygon, board.cornerLimits { it }).contain(listOf(Obstacle(Pt(0f, 0f))))
+    val camera = Pt(board.center.x, M.cameraY)
+    return flags.map { flag ->
+        var radius = flag.radius
+        for ((normal, limit) in limits) {
+            val available = normal.dot(flag.at) - limit
+            radius = min(radius, available / (1f + M.flagExtension * abs(normal.dot(axis))))
+        }
+        // In the new axes the distance between two capsule spines is the distance
+        // between their centers after removing their combined horizontal reach.
+        fun clear(delta: Pt, fixedRadius: Float, count: Int) {
+            val local = delta.rotate(-facing)
+            fun fits(r: Float): Boolean {
+                val dx = max(0f, abs(local.x) - count * M.flagExtension * r)
+                return hypot(dx, local.y) >= count * r + fixedRadius
+            }
+            if (fits(radius)) return
+            var low = 0f
+            var high = radius
+            repeat(12) {
+                val mid = (low + high) * .5f
+                if (fits(mid)) low = mid else high = mid
+            }
+            radius = low
+        }
+        clear(camera - flag.at, M.cameraClearance, 1)
+        for (other in flags) if (other !== flag) clear(other.at - flag.at, M.flagSpacing / 2f, 2)
+        flag.copy(radius = radius.coerceAtLeast(0f), angle = facing)
+    }
 }

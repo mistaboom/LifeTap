@@ -24,14 +24,12 @@ data class Player(
     val rotation: Int = 0,
     val commanders: List<Commander> = emptyList(),
     val counters: Map<String, Int> = emptyMap(),
+    // Retained for round-tripping older saves. All counters now have their own flags.
     val pinned: String? = null,
     val rotationFixed: Boolean = false,
 ) {
     /** An explicit choice survives a seat change even when it equals the old default. */
     fun withRotation(degrees: Int) = copy(rotation = degrees.mod(360), rotationFixed = true)
-
-    val visibleCounter: String?
-        get() = pinned?.takeIf { it in counters } ?: counters.keys.firstOrNull()
 }
 
 /** Counter choices can change during play, including removal of a configured counter. */
@@ -131,6 +129,15 @@ data class Game(
         copy(players = players.map { if (it.id == id) change(it) else it })
 
     fun adjustLife(id: Int, delta: Int) = update(id) { it.copy(life = it.life.plusBounded(delta)) }
+
+    /** A new counter joins the end of the row. Changing its value keeps its place. */
+    fun adjustCounter(id: Int, key: String, delta: Int): Game {
+        if (delta == 0 || key.isBlank()) return this
+        val player = players.firstOrNull { it.id == id } ?: return this
+        val current = player.counters[key]
+        val next = (current ?: 0).coerceAtLeast(0).plusBounded(delta).takeIf { it > 0 }
+        return if (next == current) this else setCounter(id, key, next)
+    }
 
     fun setCounter(id: Int, key: String, value: Int?) =
         update(id) {

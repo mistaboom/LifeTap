@@ -21,7 +21,7 @@ internal class TableMotion(private val host: View, initial: Game, private val ch
 
     fun sync(game: Game) {
         if (!game.playing) {
-            if (wheel.outer != Action.DISABLE) reset()
+            if (wheel.outer != Action.DISABLE && wheel.counterMenu == null) reset()
             return
         }
         if (!game.showOpeningRoll) {

@@ -22,14 +22,44 @@ class DamageRowTest {
             for (t in totals) {
                 assertEquals(button.id, t.id)
                 assertEquals(seat.rotation, t.angle)
-                assertEquals(TableMetrics.damageRadius, t.radius)
+                assertEquals(TableMetrics.flagRadius, t.radius)
                 assertEquals(0f, (t.at - button.at).rotate(-seat.rotation).y, .01f)
             }
         }
     }
 
     @Test
-    fun fullPartnerTablesKeepEveryTotalInsideTheSeatAndClearOfPinnedCountersAndMenus() {
+    fun stackAndMultipleFlagsStayIndividuallyReachableInSetupAndPlay() {
+        val keys = listOf("Poison", "Energy", "Experience")
+        for (n in 2..6) {
+            val setup = keys.fold(Game.create(n)) { game, key -> game.setCounter(1, key, 1) }
+            for (game in listOf(setup, setup.start().dismissOpeningRoll())) {
+                val table = TableLayout(game, 448f, 997f)
+                val plain =
+                    TableLayout(game.update(1) { it.copy(counters = emptyMap()) }, 448f, 997f)
+                val seat = table.seats.first()
+                val row = seat.controls
+                assertEquals(
+                    plain.seats.first(),
+                    seat.copy(controls = row.filterNot { it.action == Action.COUNTER_VALUE }),
+                )
+                val stack = row.single { it.action == Action.COUNTERS }
+                assertEquals(stack, table.hit(stack.at))
+                val flags = row.filter { it.action == Action.COUNTER_VALUE }
+                assertEquals(keys.toSet(), flags.map { it.key }.toSet())
+                for (flag in flags) {
+                    assertTrue(flag.radius > 0f)
+                    for (side in listOf(-1f, 0f, 1f)) {
+                        val point = flag.at + direction(flag.angle) * (side * flag.extension)
+                        assertEquals(flag, table.hit(point))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun fullPartnerTablesKeepEveryFlagInsideTheSeatAndClearOfCountersAndMenus() {
         val ids = (1..10).toList()
         for (rays in listOf(emptyList(), listOf(270f, 294.19666f, 90f))) {
             var game = Game.create(if (rays.isEmpty()) 6 else 3, angles = rays)
@@ -46,25 +76,53 @@ class DamageRowTest {
                         outerProgress = max(0, step - 1).toFloat(),
                     )
                 table.seats.forEachIndexed { i, seat ->
-                    val row = seat.withDamageRow(table.board, i, table.outerRadius, ids)
+                    val row =
+                        seat.withDamageRow(
+                            table.board,
+                            i,
+                            table.outerRadius,
+                            ids,
+                            counterKeys = listOf("Poison", "Energy"),
+                        )
                     val totals = row.controls.filter { it.action == Action.DAMAGE_TOTAL }
                     assertEquals(ids, totals.map { it.commander })
-                    for (t in totals) {
+                    val counters = row.controls.filter { it.action == Action.COUNTER_VALUE }
+                    assertEquals(listOf("Poison", "Energy"), counters.map { it.key })
+                    for (t in totals + counters) {
+                        assertTrue(t.radius > 0f)
                         assertEquals(i, table.board.hit(t.at))
+                        fun distance(point: Pt, extra: Float = 0f): Float {
+                            val local = (point - t.at).rotate(-t.angle)
+                            return hypot(max(0f, abs(local.x) - t.extension - extra), local.y)
+                        }
                         assertTrue(
-                            (t.at - table.board.center).length() >= table.outerRadius + t.radius
+                            distance(table.board.center) >= table.outerRadius + t.radius - .01f
                         )
                         assertTrue(
-                            (t.at - Pt(table.board.center.x, TableMetrics.cameraY)).length() >=
-                                TableMetrics.cameraClearance + t.radius
+                            distance(Pt(table.board.center.x, TableMetrics.cameraY)) >=
+                                TableMetrics.cameraClearance + t.radius - .01f
                         )
+                        for (side in listOf(-1f, 1f)) {
+                            val cap = t.at + direction(t.angle) * (side * t.extension)
+                            for (angle in 0 until 360 step 15) {
+                                val point = cap + direction(angle.toFloat()) * t.radius
+                                assertTrue(
+                                    point.x in 0f..table.board.width &&
+                                        point.y in 0f..table.board.height
+                                )
+                                assertEquals(i, table.board.hit(point))
+                            }
+                        }
                         for (other in row.controls) {
                             if (other == t) continue
-                            val local = (t.at - other.at).rotate(-other.angle)
-                            val extra =
-                                if (other.action == Action.COUNTERS) other.radius * .7f else 0f
-                            val distance = hypot(max(0f, abs(local.x) - extra), local.y)
-                            assertTrue("$t overlaps $other", distance >= t.radius + other.radius)
+                            assertTrue(
+                                "$t overlaps $other",
+                                distance(other.at, other.extension) >=
+                                    t.radius +
+                                        other.radius +
+                                        TableMetrics.flagSpacing * t.radius /
+                                            TableMetrics.flagRadius - .01f,
+                            )
                         }
                     }
                 }

@@ -76,11 +76,9 @@ internal object LifeTapTheme {
 
     object Text {
         val face: Typeface by lazy { Typeface.create(Typeface.DEFAULT, 600, false) }
-        const val damage = 20f
         const val delta = 23f
         const val partner = 14f
         const val counterKey = 15f
-        const val counterValue = 20f
         const val start = 16f
         const val first = 18f
         const val die = 21f
@@ -118,6 +116,19 @@ internal object LifeTapTheme {
         const val slashGap = 5.5f
     }
 
+    object Counter {
+        val flagFill = Board.dark
+        const val valueSize = 1.12f
+        const val valueWidth = 1.46f
+        const val borderFraction = .10f
+        const val iconDisk = 21f
+        const val pickerIconScale = 1.22f
+        const val letterSize = 21f
+        const val signRadius = 13f
+        const val shade = 88
+        const val activeWash = 38
+    }
+
     object Damage {
         const val bridgeWidth = 4f
         const val sectionInset = 4f + bridgeWidth / 2f
@@ -126,7 +137,6 @@ internal object LifeTapTheme {
         const val outline = 2f
         const val selectedGap = 2f
         const val selectedStroke = 2f
-        const val numberWidth = 29f
 
         /** A crown and every total it deals share one treatment, even on another seat's color. */
         data class Mark(val fill: Int, val ink: Int, val border: Int?)

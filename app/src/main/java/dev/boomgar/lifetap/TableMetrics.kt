@@ -5,14 +5,18 @@ package dev.boomgar.lifetap
  * file free of Android types so hit testing and placement can run on the JVM.
  */
 internal object TableMetrics {
-    const val damageRadius = 17f
-    const val damageSpacing = 4f
+    // Distance from the center of a flag to either circular cap, in units of its radius.
+    const val flagExtension = .85f
+    const val pickerDepth = 1.8f
+    const val pickerCenterFraction = .51f
+    const val adjustmentCenterFraction = .49f
+    const val flagRadius = 18f
+    const val flagSpacing = 7f
     const val pillInset = 1f
     const val pillRoundness = 1f
     const val controlRadius = 21f
     const val controlStep = 44f
     const val minimumHitRadius = 22f
-    const val counterWidth = 72f
     const val scoreSize = 104f
     const val scoreHalfWidth = 70f
     const val signOffset = 67f

@@ -8,6 +8,11 @@ class CounterCatalogTest {
     @Test
     fun pickerEntriesResolveToTheirOwnUniqueDefinitions() {
         val entries = CounterCatalog.builtIns
+        assertEquals("Poison", entries.first().key)
+        assertEquals(
+            CounterSymbol.entries.filterNot { it == CounterSymbol.TEXT }.toSet(),
+            entries.map { it.symbol }.toSet(),
+        )
         assertEquals(entries.size, entries.distinctBy { it.key }.size)
         assertEquals(entries.size, entries.distinctBy { it.abbreviation }.size)
         for (entry in entries) {
@@ -22,7 +27,7 @@ class CounterCatalogTest {
         assertEquals(CounterSymbol.ENERGY, CounterCatalog.resolve("Energy").symbol)
         assertEquals(CounterSymbol.RADIATION, CounterCatalog.resolve("Radiation").symbol)
         val experience = CounterCatalog.resolve("Experience")
-        assertEquals(CounterSymbol.TEXT, experience.symbol)
+        assertEquals(CounterSymbol.EXPERIENCE, experience.symbol)
         assertEquals("XP 12", experience.badge(12))
     }
 

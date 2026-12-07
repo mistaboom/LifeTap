@@ -305,8 +305,6 @@ class TableViewTest {
         tap(at(Action.DAMAGE_TOTAL, 1))
         assertEquals(dealt, game)
         assertNull(panel)
-        tap(at(Action.COUNTERS, 1))
-        assertEquals(Panel.Counters(2), panel)
     }
 
     @Test
@@ -386,6 +384,111 @@ class TableViewTest {
     private fun settle() {
         shadowOf(Looper.getMainLooper()).idleFor(650, TimeUnit.MILLISECONDS)
         view.layout(0, 0, 412, 916)
+    }
+
+    private fun counterRing(menu: CounterMenu) =
+        TableLayout(
+            game,
+            412f,
+            916f,
+            outer = Action.COUNTERS,
+            outerProgress = 1f,
+            counterMenu = menu,
+        )
+
+    private fun pick(seat: Int, key: String) {
+        tap(at(Action.COUNTERS, seat))
+        settle()
+        assertNull(panel)
+        val picker = counterRing(CounterMenu(game.players[seat].id))
+        tap(picker.targets.single { it.action == Action.COUNTER_PICK && it.key == key }.at)
+        settle()
+    }
+
+    @Test
+    fun setupPickerAddsOneAtATimeAndKeepsBothCountersInTheStartingLayout() {
+        game = pixelTable()
+        pick(1, "Poison")
+        assertEquals(mapOf("Poison" to 1), game.players[1].counters)
+        pick(1, "Energy")
+        pick(1, "Poison")
+        val expected = mapOf("Poison" to 2, "Energy" to 1)
+        assertEquals(expected, game.players[1].counters)
+        assertTrue(game.players[0].counters.isEmpty())
+        assertFalse(game.playing)
+        val flags = layout().seat(2).controls.filter { it.action == Action.COUNTER_VALUE }
+        assertEquals(expected.keys, flags.map { it.key }.toSet())
+        tap(layout().hub.at)
+        assertTrue(game.showOpeningRoll)
+        assertEquals(expected, Game.decode(game.encode()).edit().players[1].counters)
+    }
+
+    @Test
+    fun counterFlagAdjustsByOneOrTenAndClosesAtZeroWithoutChangingLife() {
+        game = pixelTable().start().dismissOpeningRoll()
+        val initial = game
+        pick(2, "Poison")
+        tap(at(Action.COUNTER_VALUE, 2))
+        settle()
+        val ring = counterRing(CounterMenu(3, key = "Poison"))
+        val up = ring.targets.single { it.action == Action.COUNTER_UP }.at
+        val down = ring.targets.single { it.action == Action.COUNTER_DOWN }.at
+        tap(up)
+        assertEquals(2, game.players[2].counters["Poison"])
+        fun hold(point: Pt) {
+            send(MotionEvent.ACTION_DOWN, point)
+            shadowOf(Looper.getMainLooper())
+                .idleFor(ViewConfiguration.getLongPressTimeout() + 10L, TimeUnit.MILLISECONDS)
+            send(MotionEvent.ACTION_UP, point)
+        }
+        hold(up)
+        assertEquals(12, game.players[2].counters["Poison"])
+        hold(down)
+        tap(down)
+        assertEquals(1, game.players[2].counters["Poison"])
+        tap(down)
+        settle()
+        assertEquals(initial, game)
+        assertNull(panel)
+        tap(at(Action.UP, 2))
+        assertEquals(initial.adjustLife(3, 1), game)
+    }
+
+    @Test
+    fun tappingOutsideTheCounterRingClosesItWithoutChangingLife() {
+        game = pixelTable().start().dismissOpeningRoll()
+        val initial = game
+        tap(at(Action.COUNTERS))
+        settle()
+        val outside = Pt(45f, 70f)
+        tap(outside)
+        settle()
+        assertEquals(initial, game)
+        assertNull(panel)
+        tap(at(Action.DOWN))
+        assertEquals(initial.adjustLife(1, -1), game)
+    }
+
+    @Test
+    fun customCounterUsesTheRotatedRingsWithoutOpeningADialog() {
+        game = pixelTable()
+        tap(at(Action.COUNTERS))
+        settle()
+        val picker = counterRing(CounterMenu(1))
+        tap(picker.targets.single { it.action == Action.COUNTER_CUSTOM }.at)
+        settle()
+        var draft = CounterName()
+        fun ring() = counterRing(CounterMenu(1, name = draft))
+        for (choice in listOf("ABC", "A", "123", "2")) {
+            tap(ring().targets.single { it.action == Action.COUNTER_CHAR && it.key == choice }.at)
+            settle()
+            draft = draft.select(choice)
+        }
+        assertTrue(game.players.first().counters.isEmpty())
+        tap(ring().targets.single { it.action == Action.COUNTER_SAVE }.at)
+        settle()
+        assertEquals(mapOf("A2" to 1), game.players.first().counters)
+        assertNull(panel)
     }
 
     private fun wheel(branch: Action? = null) =
@@ -677,7 +780,47 @@ class TableViewTest {
         for (p in busy.players.drop(1)) for (c in p.commanders) busy =
             busy.adjustCommanderLife(c.id, 1, -2)
         render("partners-dense", TableLayout(busy, 448f, 997f))
+        fun counterPreview(
+            name: String,
+            board: Game,
+            menu: CounterMenu,
+            progress: Float = 1f,
+        ) {
+            render(
+                "counters-$name",
+                TableLayout(
+                    board,
+                    448f,
+                    997f,
+                    outer = Action.COUNTERS,
+                    outerProgress = progress,
+                    counterMenu = menu,
+                ),
+            )
+        }
+        val crowded =
+            busy
+                .adjustCounter(1, "Poison", 6)
+                .adjustCounter(1, "Energy", 12)
+                .adjustCounter(1, "Experience", 4)
+        render("counters-dense", TableLayout(crowded, 448f, 997f))
+        counterPreview("dense-open", crowded, CounterMenu(1))
         val pixel = pixelTable()
+        counterPreview("setup", pixel, CounterMenu(1))
+        val withFlags =
+            pixel
+                .start()
+                .dismissOpeningRoll()
+                .adjustCounter(3, "Poison", 6)
+                .adjustCounter(3, "Energy", 12)
+                .adjustCounter(2, "Experience", 2)
+                .adjustCommanderLife(pixel.players.first().commanders.single().id, 3, -9)
+        render("counters-flags", TableLayout(withFlags, 448f, 997f))
+        counterPreview("picker", withFlags, CounterMenu(3))
+        counterPreview("name", withFlags, CounterMenu(3, name = CounterName("Mana")))
+        val adjust = CounterMenu(3, key = "Poison")
+        counterPreview("edit-mid", withFlags, adjust, .5f)
+        counterPreview("edit", withFlags, adjust)
         render("pixel-t-setup", TableLayout(pixel, 448f, 997f))
         render("pixel-t-25", TableLayout(pixel.setStartingLife(25), 448f, 997f))
         render(

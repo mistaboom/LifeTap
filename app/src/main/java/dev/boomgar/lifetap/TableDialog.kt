@@ -40,9 +40,6 @@ fun TableDialog(panel: Panel, game: Game, change: (Game) -> Unit, show: (Panel?)
                     is Panel.CommanderInfo ->
                         CommanderEditor(game, seat(panel.id), panel.commander, change, show)
                     is Panel.Damage -> DamageEditor(game, panel, ::finish)
-                    is Panel.Counters -> CounterList(game, seat(panel.id), show)
-                    is Panel.Count -> CounterEditor(game, seat(panel.id), panel.key, ::finish)
-                    is Panel.Custom -> CustomCounterEditor(panel.id, show)
                 }
                 TextButton(onClick = { show(null) }, modifier = Modifier.align(Alignment.End)) {
                     Text("Close")

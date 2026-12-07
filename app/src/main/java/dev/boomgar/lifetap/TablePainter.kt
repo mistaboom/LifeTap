@@ -16,26 +16,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Draws in the same dp coordinate space used for hit testing in [TableLayout]. */
-internal class TablePainter {
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-    private val type =
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            typeface = Type.face
-            textAlign = Paint.Align.CENTER
-            isLinearText = true
-        }
-    private val bounds = Rect()
-    private val path = Path()
+internal class TablePainter : BoardDrawing() {
+    private val counters = CounterPainter()
     private val sections = SeatContours()
     private val damageOutlines = SeatContours(Damage.sectionInset)
-    private val dark = Style.dark
-    private val ivory = Style.ivory
 
     fun draw(
         canvas: Canvas,
@@ -121,24 +105,17 @@ internal class TablePainter {
                 if (source == null) canvas.controls(layout, seat, p, delta)
                 else {
                     val normal = layout.normalSeats[i]
-                    val (visible, leaving) =
-                        normal.controls.partition { it == source || it.action == Action.DAMAGE_TOTAL }
                     canvas.fading((1f - progress / Damage.fadeToolsBy).coerceAtLeast(0f)) {
-                        val extras =
-                            if (receiving)
-                                leaving.filter {
-                                    it.action != Action.UP && it.action != Action.DOWN
-                                }
-                            else leaving
-                        controls(layout, normal.copy(controls = extras), p, delta)
+                        val leaving =
+                            normal.controls.filter {
+                                it != source &&
+                                    it.action != Action.DAMAGE_TOTAL &&
+                                    (!receiving ||
+                                        (it.action != Action.UP && it.action != Action.DOWN))
+                            }
+                        controls(layout, normal.copy(controls = leaving), p, delta)
                     }
-                    canvas.controls(
-                        layout,
-                        normal.copy(rotation = seat.rotation, controls = visible),
-                        p,
-                        delta,
-                    )
-                    if (receiving) canvas.controls(layout, seat, p, delta, scoreInk)
+                    canvas.controls(layout, seat, p, delta, scoreInk)
                 }
             }
         }
@@ -152,7 +129,23 @@ internal class TablePainter {
                 }
             }
         }
-        if (source == null) canvas.hub(layout)
+        if (layout.counterDial != null) {
+            canvas.fading(1f - layout.outerProgress) {
+                at(layout.hub.at, scale = 1f - layout.outerProgress) {
+                    if (layout.game.playing) {
+                        drawCircle(
+                            0f,
+                            0f,
+                            layout.hub.radius + Style.menuOutlineWidth,
+                            solid(Style.menuOutline),
+                        )
+                        drawCircle(0f, 0f, layout.hub.radius, solid(dark))
+                        menuToggle(0f)
+                    } else startButton(layout.hub.copy(at = Pt(0f, 0f)))
+                }
+            }
+            counters.drawDial(canvas, layout, layout.counterDial)
+        } else if (source == null) canvas.hub(layout)
         else {
             val scale = 1f - progress
             if (scale > 0f)
@@ -178,7 +171,7 @@ internal class TablePainter {
     private fun Canvas.commanderMark(display: CommanderDisplay, target: Target, selected: Float) {
         val accent = display.owner.tint.ink
         val mark = Damage.mark(accent, display.number)
-        val r = if (target.action == Action.CROWN) Pill.radius else TableMetrics.controlRadius
+        val r = Pill.radius
         if (selected > 0f) {
             val outside = r + (Damage.selectedGap + Damage.selectedStroke) * selected
             drawCircle(0f, 0f, outside, solid(accent))
@@ -186,12 +179,7 @@ internal class TablePainter {
         }
         drawCircle(0f, 0f, r, solid(mark.fill))
         mark.border?.let { drawCircle(0f, 0f, r - Damage.outline / 2f, stroke(Damage.outline, it)) }
-        if (target.action == Action.CROWN) {
-            crownLabel(target.caption, mark.ink)
-            return
-        }
-        val amount = (display.commander.damage[target.id] ?: 0).toString()
-        label(amount, 0f, 0f, Type.damage, Damage.numberWidth, mark.ink)
+        crownLabel(target.caption, mark.ink)
     }
 
     /** Draw one surface per group so the translucent fill never doubles at a button seam. */
@@ -239,8 +227,13 @@ internal class TablePainter {
             }
         }
         for (t in seat.controls) {
-            val angle = if (t.action == Action.DAMAGE_TOTAL) seat.rotation else t.angle
-            at(t.at, angle, t.radius / TableMetrics.controlRadius) {
+            // The active counter is painted once above the dimmed board.
+            if (layout.counterMenu?.selects(t) == true) continue
+            if (t.action == Action.COUNTER_VALUE || t.action == Action.DAMAGE_TOTAL) {
+                counters.drawFlag(this, layout, player, t)
+                continue
+            }
+            at(t.at, t.angle, t.radius / TableMetrics.controlRadius) {
                 when (t.action) {
                     Action.UP,
                     Action.DOWN -> {
@@ -275,8 +268,7 @@ internal class TablePainter {
                             else ink,
                             Style.iconStroke,
                         )
-                    Action.CROWN,
-                    Action.DAMAGE_TOTAL ->
+                    Action.CROWN ->
                         commanderMark(
                             layout.commanders.getValue(t.commander),
                             t,
@@ -288,88 +280,11 @@ internal class TablePainter {
                             else ink
                         crownLabel(t.caption, color)
                     }
-                    Action.COUNTERS -> counter(player, ink)
+                    Action.COUNTERS -> counters.drawStack(this, ink)
                     else -> Unit
                 }
             }
         }
-    }
-
-    private fun Canvas.crownLabel(caption: String, color: Int) {
-        if (caption.isEmpty()) crown(color)
-        else {
-            at(Pt(-5f, 0f), scale = .77f) { crown(color) }
-            label(caption, 9f, 1f, Type.partner, 12f, color)
-        }
-    }
-
-    private fun Canvas.counter(player: Player, ink: Int) {
-        val key = player.visibleCounter
-        if (key == null) {
-            pill(Pill.radius, Pill.radius)
-            poly(ink, 1.8f, 0f, -10f, 11f, -4.6f, 0f, 1f, -11f, -4.6f, 0f, -10f)
-            for (y in listOf(0f, 4.7f)) poly(ink, 1.8f, -11f, y, 0f, y + 5.5f, 11f, y)
-            return
-        }
-        pill(TableMetrics.counterWidth / 2f - 2f * Pill.inset, Pill.radius)
-        at(Pt(-16f, 0f)) {
-            val definition = CounterCatalog.resolve(key)
-            when (definition.symbol) {
-                CounterSymbol.POISON -> {
-                    poly(ink, 1.8f, -4.5f, -10f, 4.5f, -10f)
-                    poly(
-                        ink,
-                        1.8f,
-                        -3f,
-                        -10f,
-                        -3f,
-                        -3f,
-                        -9f,
-                        8f,
-                        -8f,
-                        9f,
-                        8f,
-                        9f,
-                        9f,
-                        8f,
-                        3f,
-                        -3f,
-                        3f,
-                        -10f,
-                    )
-                    drawLine(-5f, 1f, 5f, 1f, stroke(1.8f, ink))
-                }
-                CounterSymbol.ENERGY ->
-                    poly(
-                        ink,
-                        2f,
-                        2f,
-                        -11f,
-                        -8f,
-                        2f,
-                        0f,
-                        2f,
-                        -2f,
-                        11f,
-                        8f,
-                        -2f,
-                        0f,
-                        -2f,
-                        2f,
-                        -11f,
-                    )
-                CounterSymbol.RADIATION -> {
-                    drawCircle(0f, 0f, 2.3f, solid(ink))
-                    val ring = stroke(5.2f, ink)
-                    ring.strokeCap = Paint.Cap.BUTT
-                    repeat(3) { drawArc(-7f, -7f, 7f, 7f, 60f + it * 120, 60f, false, ring) }
-                    ring.strokeCap = Paint.Cap.ROUND
-                }
-                CounterSymbol.TEXT ->
-                    label(definition.abbreviation, 0f, 0f, Type.counterKey, 23f, ink)
-            }
-        }
-        label(player.counters.getValue(key).toString(), 12f, 0f, Type.counterValue, 32f, ink)
     }
 
     private fun Canvas.divider(center: Pt, end: Pt, buttons: List<Target>) {
@@ -458,32 +373,6 @@ internal class TablePainter {
             at(target.at, scale = reveal) {
                 menuIcon(target.action, color)
             }
-        }
-    }
-
-    /** Bisect adjacent targets, matching the nearest-button rule used for touches. */
-    private fun Canvas.spokes(
-        center: Pt,
-        buttons: List<Target>,
-        innerRadius: Float,
-        outerRadius: Float,
-        progress: Float,
-    ) {
-        val inset = Dial.separatorInset * progress
-        if (outerRadius - innerRadius <= 2f * inset) return
-        val separator =
-            stroke(
-                Dial.separatorWidth,
-                faded(ivory, (progress * Dial.separatorOpacity).roundToInt()),
-            )
-        for (target in buttons) {
-            val v = target.at - center
-            val length = v.length()
-            if (length == 0f) continue
-            val ray = (v * (1f / length)).rotate(180f / buttons.size)
-            val inner = ray * (innerRadius + inset)
-            val outer = ray * (outerRadius - inset)
-            drawLine(inner.x, inner.y, outer.x, outer.y, separator)
         }
     }
 
@@ -665,126 +554,8 @@ internal class TablePainter {
         drawLine(11f, 6f, 7f, 4f, line)
     }
 
-    private fun Canvas.crown(color: Int) {
-        poly(
-            color,
-            Style.iconStroke,
-            -11f,
-            -6f,
-            -5f,
-            -1f,
-            0f,
-            -9f,
-            5f,
-            -1f,
-            11f,
-            -6f,
-            8f,
-            6f,
-            -8f,
-            6f,
-            -11f,
-            -6f,
-        )
-        drawLine(-7f, 9.5f, 7f, 9.5f, stroke(Style.iconStroke, color))
-        for (x in listOf(-11f, 0f, 11f)) drawCircle(
-            x,
-            if (x == 0f) -9f else -6f,
-            1.6f,
-            solid(color),
-        )
-    }
-
     private fun Canvas.rotateIcon(color: Int) {
         drawArc(-9f, -9f, 9f, 9f, 8f, 322f, false, stroke(2f, color))
         poly(color, 2f, 1f, -4.5f, 7.8f, -4.5f, 7.8f, -11.3f)
     }
-
-    private fun Canvas.sign(plus: Boolean, r: Float, color: Int, width: Float) {
-        drawLine(-r, 0f, r, 0f, stroke(width, color))
-        if (plus) drawLine(0f, -r, 0f, r, line)
-    }
-
-    private fun Canvas.poly(color: Int, width: Float, vararg points: Float) {
-        path.rewind()
-        path.moveTo(points[0], points[1])
-        for (i in 2 until points.size step 2) path.lineTo(points[i], points[i + 1])
-        drawPath(path, stroke(width, color))
-    }
-
-    private fun Canvas.label(
-        text: String,
-        x: Float,
-        y: Float,
-        size: Float,
-        limit: Float,
-        color: Int,
-        markOrientation: Boolean = false,
-    ) {
-        type.color = color
-        type.textSize = size
-        val measured = type.measureText(text)
-        if (measured > limit) type.textSize = size * limit / measured
-        type.getTextBounds(text, 0, text.length, bounds)
-        drawText(text, x, y - bounds.exactCenterY(), type)
-        if (markOrientation && needsOrientationMark(text)) {
-            val weight = (type.textSize * Type.underlineWeight).coerceAtLeast(Type.minimumUnderline)
-            val bottom = y + bounds.height() / 2f + type.textSize * Type.underlineGap + weight / 2f
-            val half = bounds.width() / 2f
-            drawLine(x - half, bottom, x + half, bottom, stroke(weight, color))
-        }
-    }
-
-    private fun solid(color: Int) = fill.apply { this.color = color }
-
-    private fun stroke(width: Float, color: Int) = line.apply {
-        strokeWidth = width
-        this.color = color
-    }
-
-    private fun faded(color: Int, alpha: Int) = (color and 0xffffff) or (alpha shl 24)
-
-    /** Fade a complete control as a unit, so its overlapping strokes stay opaque to one another. */
-    private inline fun Canvas.fading(opacity: Float, draw: Canvas.() -> Unit) {
-        if (opacity <= 0f) return
-        if (opacity >= 1f) return draw()
-        val saved = saveLayerAlpha(null, (255f * opacity).roundToInt())
-        draw()
-        restoreToCount(saved)
-    }
-
-    private inline fun Canvas.at(
-        p: Pt,
-        angle: Float = 0f,
-        scale: Float = 1f,
-        draw: Canvas.() -> Unit,
-    ) {
-        withSave {
-            translate(p.x, p.y)
-            rotate(angle)
-            scale(scale, scale)
-            draw()
-        }
-    }
-}
-
-/** Mark a numeric readout if someone across the table could read it in reverse. */
-internal fun needsOrientationMark(text: String): Boolean {
-    val first =
-        when (text.firstOrNull()) {
-            '+',
-            '-',
-            '−' -> 1
-            else -> 0
-        }
-    // A trailing zero would become a leading zero. The table never prints padded values.
-    if (first >= text.length || text.last() == '0') return false
-    var ambiguous = false
-    for (i in first until text.length) {
-        val digit = text[i]
-        if (digit !in "0125689") return false
-        if (digit == '6' || digit == '9' || digit != text[text.lastIndex - i + first])
-            ambiguous = true
-    }
-    return ambiguous
 }
