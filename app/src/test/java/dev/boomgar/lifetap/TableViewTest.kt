@@ -74,6 +74,36 @@ class TableViewTest {
     }
 
     @Test
+    fun startingLifeDoesNotCapGainsAfterLeavingCommanderMode() {
+        game = Game.create(2, startingLife = 60).start().dismissOpeningRoll()
+        val crown = at(Action.CROWN)
+        val id = game.players.first().commanders.single().id
+        tap(crown)
+        settle()
+        val linked = TableLayout(game, 412f, 916f, damageCommander = id, damageProgress = 1f)
+        val up = linked.targets.single { it.action == Action.UP }.at
+        tap(linked.targets.single { it.action == Action.DOWN }.at)
+        tap(up)
+        tap(up)
+        assertEquals(60, game.players.last().life)
+        assertTrue(game.players.first().commanders.single().damage.isEmpty())
+        tap(crown)
+        settle()
+        val gain = at(Action.UP, 1)
+        tap(gain)
+        assertEquals(61, game.players.last().life)
+        send(MotionEvent.ACTION_DOWN, gain)
+        shadowOf(Looper.getMainLooper())
+            .idleFor(
+                ViewConfiguration.getLongPressTimeout() + 3 * 520L + 10L,
+                TimeUnit.MILLISECONDS,
+            )
+        send(MotionEvent.ACTION_UP, gain)
+        assertEquals(101, Game.decode(game.encode()).players.last().life)
+        assertEquals(60, game.startingLife)
+    }
+
+    @Test
     fun holdAddsTensWithoutAStraySingleAndStopsOnReleaseOrCancel() {
         game = game.start().dismissOpeningRoll()
         val up = at(Action.UP)
@@ -161,7 +191,11 @@ class TableViewTest {
             )
         assertEquals(third, linked.damageSource?.commander)
         assertTrue(linked.seats.all { it.rotation == owner.rotation.toFloat() })
-        assertTrue(linked.targets.none { it.action == Action.HUB || it.action == Action.COUNTERS })
+        assertTrue(linked.targets.none { it.action == Action.HUB })
+        assertEquals(
+            3,
+            linked.targets.count { it.action == Action.COUNTERS && linked.readOnly(it) },
+        )
         fun control(id: Int, action: Action) =
             linked.seat(id).controls.single { it.action == action }.at
         val down = control(2, Action.DOWN)
@@ -178,6 +212,40 @@ class TableViewTest {
         settle()
         assertNull(panel)
         assertEquals(owner.rotation, game.players.first().rotation)
+    }
+
+    @Test
+    fun damageCirclesAreReadableButNeverChangeLifeOrOpenEditors() {
+        game = Game.create(2).addCommander(1).start().dismissOpeningRoll()
+        val id = game.players.first().commanders.last().id
+        val crown = layout().targets.single { it.action == Action.CROWN && it.commander == id }
+        tap(crown.at)
+        settle()
+        val linked = TableLayout(game, 412f, 916f, damageCommander = id, damageProgress = 1f)
+        tap(linked.targets.single { it.action == Action.DOWN }.at)
+        val dealt = game
+        fun checkReadout(table: TableLayout) {
+            val total = table.targets.single { it.action == Action.DAMAGE_TOTAL }
+            assertEquals(total, table.hit(total.at))
+            val node =
+                requireNotNull(
+                    view.accessibilityNodeProvider.createAccessibilityNodeInfo(
+                        total.virtualId(table.targets.indexOf(total))
+                    )
+                )
+            assertFalse(node.isClickable)
+            assertTrue(node.contentDescription.contains("1 damage from"))
+            assertTrue(node.contentDescription.contains("commander 2"))
+            tap(total.at)
+            assertEquals(dealt, game)
+            assertNull(panel)
+        }
+        checkReadout(linked)
+        tap(crown.at)
+        settle()
+        checkReadout(layout())
+        tap(at(Action.COUNTERS, 1))
+        assertEquals(Panel.Counters(2), panel)
     }
 
     @Test
@@ -499,6 +567,38 @@ class TableViewTest {
                 TableLayout(sample, 448f, 997f, damageCommander = id, damageProgress = step / 4f),
             )
         }
+        val partners = Game.create(4).addCommander(1).addCommander(3).start().dismissOpeningRoll()
+        val first = partners.players[0].commanders.first().id
+        val second = partners.players[0].commanders.last().id
+        val sample =
+            partners
+                .setCounter(2, "Poison", 3)
+                .adjustCommanderLife(first, 2, -6)
+                .adjustCommanderLife(second, 2, -4)
+                .adjustCommanderLife(second, 3, -9)
+                .adjustCommanderLife(partners.players[3].commanders.first().id, 2, -2)
+        render("partners-board", TableLayout(sample, 448f, 997f))
+        render(
+            "partners-active",
+            TableLayout(sample, 448f, 997f, damageCommander = second, damageProgress = 1f),
+        )
+        render(
+            "partners-menu",
+            TableLayout(
+                sample,
+                448f,
+                997f,
+                menuProgress = 1f,
+                outer = Action.DICE,
+                outerProgress = 1f,
+            ),
+        )
+        var busy = Game.create(6)
+        for (p in busy.players) busy = busy.addCommander(p.id)
+        busy = busy.start().dismissOpeningRoll()
+        for (p in busy.players.drop(1)) for (c in p.commanders) busy =
+            busy.adjustCommanderLife(c.id, 1, -2)
+        render("partners-dense", TableLayout(busy, 448f, 997f))
         val pixel = pixelTable()
         render("pixel-t-setup", TableLayout(pixel, 448f, 997f))
         render(

@@ -14,16 +14,17 @@ An offline Android life counter for two to six people sharing a phone. Each play
 
 ## Play
 
-Tap above your total to gain one life or below it to lose one. Directions follow your number’s orientation. Hold to change life by ten repeatedly. Zero and negative totals stay editable.
+Tap above your total to gain one life or below it to lose one. Directions follow your number’s orientation. Hold to change life by ten repeatedly. Starting life does not cap life gains. Zero and negative totals stay editable.
 
-Tap your crown to deal commander damage. The center button shrinks away and lines connect your crown to the other life totals. Their numbers and tap directions turn to face you. The small number on each line shows how much damage that commander has dealt to that player.
+Tap your crown to deal commander damage. The center button shrinks away. A straight line runs from your crown to the nearest visible crown in each other seat. The lines and linked life pills share your highlight color. Life totals and damage numbers turn toward you, and the tap directions follow them.
 
 - Tap the lower half of a linked pill (**−**) to lower life and add one commander damage. Tap the upper half (**+**) to restore life and subtract damage, down to zero damage. Hold either direction for tens.
 - Tap your crown or your own slice to finish. Android Back also works. Everyone’s original orientation returns.
-- Partners track damage independently. With more than two commanders, tap **+** beside the crowns to cycle through them.
+- Damage totals sit beside the receiving player’s counters. Each circle matches the crown that dealt the damage. Positive totals stay visible during play. While a crown is selected, its circle also shows zero. Tapping a circle leaves life unchanged.
+- The second partner uses inverted colors. With more than two commanders, each circle also shows its commander number. Tap **+** beside the crowns to cycle through them.
 - Hold a crown during normal play to open its existing tax, cast and damage correction controls.
 
-Tap the stacked layers to add, pin, or adjust counters. The app saves the current table locally and keeps the screen awake while open.
+During normal play, tap the stacked layers to add, pin, or adjust counters. The app saves the current table locally and keeps the screen awake while open.
 
 Tap the center button to expand the radial menu. Totals and controls move aside as each ring opens. The selected icon stays bright and the other actions dim. The center **×** and Android Back close one ring at a time. Tap outside to close both.
 
@@ -53,6 +54,7 @@ On a filesystem without executable permissions, use `bash gradlew` in place of `
 - `LifeTapTheme` defines the table palette, typography, dialog styles, and control surfaces. A table with N seats uses the first N palette entries in order. Change `LifeTapTheme.Pill.darkness` to darken or lighten the shared pills. `TableMetrics` holds dimensions shared by the renderer and the Android-independent layout code.
 - `TableCommands` maps taps, holds, and drags to game updates or editor requests. It runs without an Android device.
 - `TableView` handles Android pointers, timing, and haptics. `TablePainter` renders the board.
+- `DamageRow` fits commander totals beside each counter. Crowded rows wrap or scale down to fit.
 - `CommanderMode` handles the temporary crown selection and animation. `CommanderLayout` rotates and fits the linked totals and tap targets.
 - `RadialMenu` manages the rings, their animation and the temporary die result. `TableMotion` presents the opening roll. Only the final opening roll is saved.
 - `TableDialog` routes requests to the Compose editors in `dialog`, which share input controls.

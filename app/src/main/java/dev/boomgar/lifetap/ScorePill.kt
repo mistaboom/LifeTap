@@ -3,7 +3,7 @@ package dev.boomgar.lifetap
 import dev.boomgar.lifetap.geometry.Pt
 import kotlin.math.*
 
-/** Shared bounds for setup, commander damage, touch input and the ends of the bridges. */
+/** Shared bounds for setup, commander damage and touch input. */
 internal data class ScorePill(
     val center: Pt,
     val angle: Float,
@@ -18,11 +18,6 @@ internal data class ScorePill(
             max(0f, abs(local.x) - width + corner),
             max(0f, abs(local.y) - height + corner),
         ) <= corner
-    }
-
-    fun extent(direction: Pt): Float {
-        val local = direction.rotate(-angle)
-        return abs(local.x) * (width - corner) + abs(local.y) * (height - corner) + corner
     }
 }
 

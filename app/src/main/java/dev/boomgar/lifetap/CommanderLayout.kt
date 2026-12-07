@@ -25,7 +25,7 @@ internal fun SeatLayout.showPair(player: Player, offset: Int): SeatLayout {
 internal fun SeatLayout.linkTo(
     source: Target,
     polygon: List<Pt>,
-    center: Pt,
+    receiving: Target?,
     progress: Float,
 ): SeatLayout {
     val signs = controls.filter { it.action == Action.UP || it.action == Action.DOWN }
@@ -46,13 +46,26 @@ internal fun SeatLayout.linkTo(
         val clearance = abs(normal.dot(number - a)) - M.edgeMargin / 2f
         scale = min(scale, clearance / (M.scoreHalfWidth + spine * abs(normal.dot(axis))))
     }
-    // Leave room for the damage tally between the hub and the pill on broad half-table seats.
-    val ray = number - center
-    val distance = ray.length()
-    if (distance > 0f) {
-        val support = M.scoreHalfWidth + spine * abs(ray.dot(axis) / distance)
-        val withBadge = (distance - M.damageGap) / support
-        scale = min(scale, initial + (withBadge - initial) * progress)
+    // The receiving crown and the counter row stay in place while the pill turns.
+    // Bound its projection toward each visible circle, including the wider pinned counter.
+    for (tool in controls) {
+        if (
+            tool != receiving &&
+                tool.action != Action.COUNTERS &&
+                tool.action != Action.DAMAGE_TOTAL
+        )
+            continue
+        val ray = tool.at - number
+        val distance = ray.length()
+        if (distance <= 0f) continue
+        val unit = ray * (1f / distance)
+        val support = M.scoreHalfWidth + spine * abs(unit.dot(axis))
+        val extra =
+            if (tool.action == Action.COUNTERS && tool.caption.isNotEmpty())
+                .7f * tool.radius * abs(unit.dot(direction(tool.angle)))
+            else 0f
+        val clearScale = (distance - tool.radius - extra - M.edgeMargin / 2f) / support
+        scale = min(scale, clearScale)
     }
     scale = scale.coerceAtLeast(.05f)
     return copy(

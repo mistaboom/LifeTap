@@ -22,7 +22,11 @@ class CommanderLayoutTest {
                         damageCommander = id,
                         damageProgress = 1f,
                     )
-                assertEquals(original.seats, linked.normalSeats)
+                assertEquals(original.seats.map { it.number }, linked.normalSeats.map { it.number })
+                assertEquals(
+                    game.players.map { it.id }.filter { it != owner.id },
+                    linked.receivingCrowns.map { it.id },
+                )
                 for ((index, seat) in linked.seats.withIndex()) {
                     assertEquals(owner.rotation.toFloat(), seat.rotation)
                     if (owner.id == game.players[index].id) {
@@ -31,11 +35,16 @@ class CommanderLayoutTest {
                         continue
                     }
                     val pill = requireNotNull(linked.scorePills[index])
-                    val toward = pill.center - linked.board.center
-                    val gap = toward.length() - pill.extent(toward * (1f / toward.length()))
-                    assertTrue("Space for the damage total", gap >= 50f)
-                    val tally = linked.board.center + toward * (.60f * gap / toward.length())
-                    assertEquals(Action.BACKGROUND, linked.hit(tally).action)
+                    val crown = linked.receivingCrowns.single { it.id == game.players[index].id }
+                    assertFalse(pill.contains(crown.at))
+                    val tally =
+                        linked.normalSeats[index].controls.single {
+                            it.action == Action.DAMAGE_TOTAL
+                        }
+                    assertEquals(id, tally.commander)
+                    assertEquals(tally, linked.hit(tally.at))
+                    assertTrue(linked.readOnly(tally))
+                    assertFalse(pill.contains(tally.at))
                     for (sign in seat.controls) {
                         assertTrue(pill.contains(sign.at))
                         assertEquals(sign, linked.hit(sign.at))
@@ -48,6 +57,75 @@ class CommanderLayoutTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun partnersHaveOneConnectionPerOpponentAndIndependentPersistentTotals() {
+        val setup = Game.create(3).addCommander(1).addCommander(2)
+        val first = setup.players.first().commanders[0].id
+        val second = setup.players.first().commanders[1].id
+        val game =
+            setup
+                .start()
+                .dismissOpeningRoll()
+                .adjustCommanderLife(first, 2, -4)
+                .adjustCommanderLife(second, 2, -6)
+        val linked = TableLayout(game, 448f, 997f, damageCommander = second, damageProgress = 1f)
+        val source = requireNotNull(linked.damageSource)
+        val choices = linked.normalSeats[1].controls.filter { it.action == Action.CROWN }
+        assertEquals(
+            choices.minBy { (it.at - source.at).length() },
+            linked.receivingCrowns.single { it.id == 2 },
+        )
+        assertEquals(2, linked.receivingCrowns.size)
+        fun ids(layout: TableLayout, id: Int) =
+            layout.targets
+                .filter { it.action == Action.DAMAGE_TOTAL && it.id == id }
+                .map { it.commander }
+        assertEquals(listOf(first, second), ids(linked, 2))
+        assertEquals(listOf(second), ids(linked, 3))
+        val normal = TableLayout(Game.decode(game.encode()), 448f, 997f, linked)
+        assertEquals(listOf(first, second), ids(normal, 2))
+        assertTrue(ids(normal, 3).isEmpty())
+        val corrected = TableLayout(game.adjustCommanderLife(first, 2, 4), 448f, 997f, normal)
+        assertEquals(listOf(second), ids(corrected, 2))
+    }
+
+    @Test
+    fun crowdedRowsMoveContinuouslyAsBothMenuRingsExpand() {
+        var game = Game.create(6)
+        for (p in game.players) game = game.addCommander(p.id)
+        for (owner in game.players) for (c in owner.commanders) for (other in game.players) {
+            if (other.id != owner.id) game = game.setDamage(c.id, other.id, 3)
+        }
+        game = game.start().dismissOpeningRoll()
+        var previous = TableLayout(game, 448f, 997f)
+        for (step in 1..40) {
+            val frame =
+                TableLayout(
+                    game,
+                    448f,
+                    997f,
+                    previous,
+                    (step / 20f).coerceAtMost(1f),
+                    Action.DICE,
+                    (step / 20f - 1f).coerceAtLeast(0f),
+                )
+            for ((i, seat) in frame.normalSeats.withIndex()) {
+                val totals = seat.controls.filter { it.action == Action.DAMAGE_TOTAL }
+                assertEquals(10, totals.size)
+                for (t in totals) {
+                    val from =
+                        previous.normalSeats[i].controls.single {
+                            it.action == Action.DAMAGE_TOTAL && it.commander == t.commander
+                        }
+                    assertTrue("Jump at frame $step for $t", (from.at - t.at).length() < 12f)
+                    assertTrue((t.at - frame.board.center).length() >= frame.outerRadius + t.radius)
+                    assertTrue(t.radius > 0f)
+                }
+            }
+            previous = frame
         }
     }
 }

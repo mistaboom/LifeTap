@@ -121,11 +121,21 @@ internal object LifeTapTheme {
 
     object Damage {
         const val bridgeWidth = 4f
-        const val badgePosition = .60f
-        const val badgeRadius = 18f
-        const val badgePadding = 4f
-        const val branchStart = .25f
-        const val badgeStart = .60f
+        const val fadeToolsBy = .35f
+        const val switchInkAt = .4f
+        const val outline = 2f
+        const val selectedGap = 2f
+        const val selectedStroke = 2f
+        const val numberWidth = 29f
+        const val partnerIndexSize = 9f
+        const val indexedDamageSize = 16f
+
+        /** A crown and every total it deals share one treatment, even on another seat's color. */
+        data class Mark(val fill: Int, val ink: Int, val border: Int?)
+
+        fun mark(source: Int, number: Int): Mark =
+            if (number % 2 == 0) Mark(Board.dark, source, source)
+            else Mark(source, Board.dark, null)
     }
 
     object Roll {

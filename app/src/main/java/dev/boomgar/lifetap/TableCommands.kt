@@ -26,6 +26,7 @@ internal class TableCommands(
             Action.CONFIRM -> if (game.playing) change(game.newGame().start())
             Action.EDIT_LAYOUT -> if (game.playing) change(game.edit())
             Action.CONFIRM_DISABLE -> if (!game.playing) change(game.disableCommanders())
+            Action.DAMAGE_TOTAL,
             Action.DISABLE,
             Action.DICE,
             Action.PENCIL,

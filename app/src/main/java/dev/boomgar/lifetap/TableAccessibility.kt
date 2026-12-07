@@ -71,13 +71,7 @@ internal class TableAccessibility(
         }
         val game = layout.game
         val source = layout.damageSource
-        val damage = source?.let { crown ->
-            game.players
-                .first { it.id == crown.id }
-                .commanders
-                .first { it.id == crown.commander }
-                .damage[t.id] ?: 0
-        }
+        val damage = layout.commanders[source?.commander]?.commander?.damage?.get(t.id) ?: 0
         val p = game.players.find { it.id == t.id }
         val prefix = if (p == null) "" else game.label(t.id) + ", " + p.life + " life. "
         node.contentDescription =
@@ -133,6 +127,12 @@ internal class TableAccessibility(
                     Action.CROWN ->
                         if (source != null) "Finish commander damage"
                         else "Commander ${t.caption}. Tap to deal damage. Hold for tax and details."
+                    Action.DAMAGE_TOTAL -> {
+                        val from = layout.commanders.getValue(t.commander)
+                        val amount = from.commander.damage[t.id] ?: 0
+                        val partner = if (from.owner.commanders.size > 1) " ${from.number}" else ""
+                        "$amount damage from ${game.label(from.owner.id)}, commander$partner"
+                    }
                     Action.COUNTERS -> "Counters " + t.caption
                     Action.UP ->
                         if (source == null) "Gain one. Hold for ten."
@@ -143,11 +143,12 @@ internal class TableAccessibility(
                         else
                             "$damage damage from this commander. Deal one damage and subtract one life. Hold for ten."
                 }
-        node.className = "android.widget.Button"
+        val readOnly = layout.readOnly(t)
+        node.className = if (readOnly) "android.widget.TextView" else "android.widget.Button"
         node.isEnabled = motion.wheel.enabled(t.action)
         node.isSelected = t.action == motion.wheel.outer || t == source
-        node.isClickable = node.isEnabled
-        if (node.isEnabled) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+        node.isClickable = node.isEnabled && !readOnly
+        if (node.isClickable) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
         if (motion.roll != null || t.action == Action.ROLL_DIE)
             node.liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         if (
@@ -179,7 +180,7 @@ internal class TableAccessibility(
                 action != AccessibilityNodeInfo.ACTION_LONG_CLICK
         )
             return false
-        if (!visible(t) || !motion.wheel.enabled(t.action)) return false
+        if (!visible(t) || !motion.wheel.enabled(t.action) || scene().readOnly(t)) return false
         activate(t, action == AccessibilityNodeInfo.ACTION_LONG_CLICK)
         sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
         return true

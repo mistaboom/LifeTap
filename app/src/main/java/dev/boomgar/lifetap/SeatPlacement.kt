@@ -6,7 +6,7 @@ import dev.boomgar.lifetap.model.*
 import kotlin.math.*
 
 /** Cut across the screen corners before fitting controls against the outer rim. */
-private fun Board.cornerLimits(transform: (Pt) -> Pt): List<HalfPlane> =
+internal fun Board.cornerLimits(transform: (Pt) -> Pt): List<HalfPlane> =
     listOf(Pt(0f, 0f), Pt(width, 0f), Pt(width, height), Pt(0f, height)).map { corner ->
         val offset = Pt(sign(center.x - corner.x), sign(center.y - corner.y)) * (M.cornerInset / 2)
         val edge = transform(corner + offset)
@@ -333,8 +333,16 @@ internal class RingPlacement(
                     else -> if ((at - number).length() < digits + radius) return false
                 }
                 for (j in 0 until i) {
-                    if ((at - positions[j]).length() < max(M.minimumHitRadius, radius * 1.7f))
-                        return false
+                    // Totals are readouts. They can sit closer together than touch buttons.
+                    val other = start.controls[j]
+                    val spacing =
+                        if (
+                            start.controls[i].action == Action.DAMAGE_TOTAL ||
+                                other.action == Action.DAMAGE_TOTAL
+                        ) {
+                            radius + other.radius * (1f - t) + end.controls[j].radius * t
+                        } else max(M.minimumHitRadius, radius * 1.7f)
+                    if ((at - positions[j]).length() < spacing) return false
                 }
             }
         }

@@ -33,6 +33,7 @@ internal class TablePainter {
     private val bounds = Rect()
     private val path = Path()
     private val display = Path()
+    private val slices = List(Game.MAX_PLAYERS) { Path() }
     private val dark = Style.dark
     private val ivory = Style.ivory
 
@@ -47,11 +48,15 @@ internal class TablePainter {
         val players = layout.game.players
         val source = layout.damageSource
         val progress = layout.damageProgress
-        val pills = layout.scorePills.map { it?.path() }
+        val highlight = source?.let {
+            val accent = layout.commanders.getValue(it.commander).owner.tint.ink
+            faded(accent, (255f * progress).roundToInt())
+        }
 
+        // Paint connections above the dividers but below every control and number.
         canvas.drawColor(dark)
-        layout.seats.forEachIndexed { i, seat ->
-            val p = players[i]
+        players.forEachIndexed { i, p ->
+            val path = slices[i]
             val sector = board.sectors[i]
             val tint = p.tint
             path.rewind()
@@ -85,6 +90,24 @@ internal class TablePainter {
                 )
             canvas.drawPath(path, fill)
             fill.shader = null
+        }
+        if (source != null && highlight != null && roll == null) {
+            canvas.dividingLines(layout)
+            for (recipient in layout.receivingCrowns) {
+                val end = source.at + (recipient.at - source.at) * progress
+                canvas.drawLine(
+                    source.at.x,
+                    source.at.y,
+                    end.x,
+                    end.y,
+                    stroke(Damage.bridgeWidth, highlight),
+                )
+            }
+        }
+        layout.seats.forEachIndexed { i, seat ->
+            val p = players[i]
+            val tint = p.tint
+            val path = slices[i]
             canvas.withClip(path) {
                 if (roll != null) {
                     val first = roll.winner == p.id
@@ -96,12 +119,10 @@ internal class TablePainter {
                     if (roll.winner != null && !first) canvas.drawColor(Roll.otherShade)
                     return@withClip
                 }
-                pills[i]?.let {
-                    val amount = if (source == null) 1f else progress
-                    canvas.drawPath(
-                        it,
-                        solid(faded(Pill.fill, (Color.alpha(Pill.fill) * amount).roundToInt())),
-                    )
+                val receiving = source != null && p.id != source.id
+                val scoreInk = if (receiving && progress >= Damage.switchInkAt) dark else tint.ink
+                layout.scorePills[i]?.let {
+                    canvas.drawPath(it.path(), solid(highlight ?: Pill.fill))
                 }
                 canvas.at(seat.number, seat.rotation) {
                     val scale = seat.size / TableMetrics.scoreSize
@@ -111,38 +132,42 @@ internal class TablePainter {
                         0f,
                         seat.size,
                         Type.scoreWidth * scale,
-                        tint.ink,
+                        scoreInk,
                     )
                 }
                 val delta = deltas[p.id] ?: 0
-                if (source == null) {
-                    canvas.controls(seat, p, layout.game.playing, delta)
-                } else {
-                    // The opponents' signs follow the rotating numbers. Everything else
-                    // except the selected crown recedes before the branches reach it.
-                    canvas.fading((1f - progress / Damage.branchStart).coerceAtLeast(0f)) {
-                        val normal = layout.normalSeats[i]
-                        val leaving =
-                            normal.controls.filter {
-                                if (p.id == source.id) it != source
-                                else it.action != Action.UP && it.action != Action.DOWN
-                            }
-                        controls(normal.copy(controls = leaving), p, true, delta)
+                if (source == null) canvas.controls(layout, seat, p, delta)
+                else {
+                    val normal = layout.normalSeats[i]
+                    val keep =
+                        if (receiving) layout.receivingCrowns.firstOrNull { it.id == p.id }
+                        else source
+                    val (visible, leaving) =
+                        normal.controls.partition {
+                            it == keep ||
+                                it.action == Action.COUNTERS ||
+                                it.action == Action.DAMAGE_TOTAL
+                        }
+                    canvas.fading((1f - progress / Damage.fadeToolsBy).coerceAtLeast(0f)) {
+                        val extras =
+                            if (receiving)
+                                leaving.filter {
+                                    it.action != Action.UP && it.action != Action.DOWN
+                                }
+                            else leaving
+                        controls(layout, normal.copy(controls = extras), p, delta)
                     }
-                    if (p.id == source.id) canvas.selectedCrown(source, tint.ink, progress)
-                    else canvas.controls(seat, p, true, delta)
+                    canvas.controls(
+                        layout,
+                        normal.copy(rotation = seat.rotation, controls = visible),
+                        p,
+                        delta,
+                    )
+                    if (receiving) canvas.controls(layout, seat, p, delta, scoreInk)
                 }
             }
         }
-        board.ends.forEach { end ->
-            canvas.drawLine(
-                board.center.x,
-                board.center.y,
-                end.x,
-                end.y,
-                stroke(Style.dividerStroke, dark),
-            )
-        }
+        if (source == null || roll != null) canvas.dividingLines(layout)
         if (roll != null) return
         if (!layout.game.playing) {
             val remaining = 1f - layout.outerProgress
@@ -154,7 +179,6 @@ internal class TablePainter {
         }
         if (source == null) canvas.hub(layout)
         else {
-            canvas.bridges(layout, source, pills)
             val scale = 1f - progress
             if (scale > 0f)
                 canvas.withSave {
@@ -164,93 +188,47 @@ internal class TablePainter {
         }
     }
 
-    private fun Canvas.selectedCrown(source: Target, ink: Int, progress: Float) {
-        at(source.at, source.angle, source.radius / TableMetrics.controlRadius) {
-            pill(Pill.radius, Pill.radius)
-            drawCircle(0f, 0f, Pill.radius, solid(faded(ink, (255f * progress).roundToInt())))
-            // Switch the glyph as the surface brightens. Blending both colors would
-            // make the crown disappear when they cross midway through the animation.
-            crownLabel(source.caption, if (progress < .40f) ink else dark)
-        }
-    }
-
-    // Clip to the same paths that were filled beneath the numbers. A bridge therefore
-    // ends flush with a moving pill even midway through a rotation.
-    private fun Canvas.bridges(layout: TableLayout, source: Target, pills: List<Path?>) = withSave {
-        val players = layout.game.players
-        val owner = players.first { it.id == source.id }
-        val damage = owner.commanders.first { it.id == source.commander }.damage
-        val ink = owner.tint.ink
-        val center = layout.board.center
-        val progress = layout.damageProgress
-        path.rewind()
-        path.addCircle(
-            source.at.x,
-            source.at.y,
-            source.radius * Pill.radius / TableMetrics.controlRadius,
-            Path.Direction.CW,
-        )
-        clipOutPath(path)
-        pills.forEach { if (it != null) clipOutPath(it) }
-        fun extend(from: Pt, to: Pt, fraction: Float) {
-            if (fraction <= 0f) return
-            val end = from + (to - from) * fraction.coerceAtMost(1f)
-            drawLine(from.x, from.y, end.x, end.y, stroke(Damage.bridgeWidth, ink))
-        }
-        extend(source.at, center, progress / Damage.branchStart)
-        val branch = (progress - Damage.branchStart) / (1f - Damage.branchStart)
-        val reveal = ((progress - Damage.badgeStart) / (1f - Damage.badgeStart)).coerceIn(0f, 1f)
-        layout.scorePills.forEachIndexed { i, pill ->
-            if (pill == null) return@forEachIndexed
-            extend(center, pill.center, branch)
-            if (reveal > 0f)
-                damageBadge(
-                    layout,
-                    pill,
-                    source.angle,
-                    ink,
-                    damage[players[i].id] ?: 0,
-                    reveal,
-                )
-        }
-    }
-
-    private fun Canvas.damageBadge(
-        layout: TableLayout,
-        pill: ScorePill,
-        angle: Float,
-        ink: Int,
-        amount: Int,
-        reveal: Float,
-    ) {
-        val center = layout.board.center
-        val ray = pill.center - center
-        val length = ray.length()
-        if (length <= 0f) return
-        val unit = ray * (1f / length)
-        val gap = length - pill.extent(unit)
-        if (gap <= 0f) return
-        val badge = center + unit * (gap * Damage.badgePosition)
-        // Keep adjacent badges in their own wedges, even at a narrow divider angle.
-        val clearance =
-            layout.board.ends.minOf { end ->
-                val edge = end - center
-                val projection = ((badge - center).dot(edge) / edge.dot(edge)).coerceIn(0f, 1f)
-                (badge - (center + edge * projection)).length()
-            }
-        val room = gap * min(Damage.badgePosition, 1f - Damage.badgePosition)
-        val radius = minOf(Damage.badgeRadius, room * .95f, clearance * .90f)
-        at(badge, angle, reveal * radius / Damage.badgeRadius) {
-            drawCircle(0f, 0f, Damage.badgeRadius, solid(ink))
-            label(
-                amount.toString(),
-                0f,
-                0f,
-                Type.damage,
-                2f * (Damage.badgeRadius - Damage.badgePadding),
-                dark,
+    private fun Canvas.dividingLines(layout: TableLayout) {
+        layout.board.ends.forEach { end ->
+            drawLine(
+                layout.board.center.x,
+                layout.board.center.y,
+                end.x,
+                end.y,
+                stroke(Style.dividerStroke, dark),
             )
         }
+    }
+
+    private fun Canvas.commanderMark(display: CommanderDisplay, target: Target, selected: Float) {
+        val accent = display.owner.tint.ink
+        val mark = Damage.mark(accent, display.number)
+        val r = if (target.action == Action.CROWN) Pill.radius else TableMetrics.controlRadius
+        if (selected > 0f) {
+            val outside = r + (Damage.selectedGap + Damage.selectedStroke) * selected
+            drawCircle(0f, 0f, outside, solid(accent))
+            drawCircle(0f, 0f, outside - Damage.selectedStroke * selected, solid(dark))
+        }
+        drawCircle(0f, 0f, r, solid(mark.fill))
+        mark.border?.let { drawCircle(0f, 0f, r - Damage.outline / 2f, stroke(Damage.outline, it)) }
+        if (target.action == Action.CROWN) {
+            crownLabel(target.caption, mark.ink)
+            return
+        }
+        val amount = (display.commander.damage[target.id] ?: 0).toString()
+        if (display.owner.commanders.size > 2) {
+            // More than two partners can share a polarity. Match the index on their crown.
+            label(
+                "#${display.number}",
+                0f,
+                -9f,
+                Damage.partnerIndexSize,
+                Damage.numberWidth,
+                mark.ink,
+                markOrientation = false,
+            )
+            label(amount, 0f, 4f, Damage.indexedDamageSize, Damage.numberWidth, mark.ink)
+        } else label(amount, 0f, 0f, Type.damage, Damage.numberWidth, mark.ink)
     }
 
     /** Draw one surface per group so the translucent fill never doubles at a button seam. */
@@ -278,7 +256,14 @@ internal class TablePainter {
             )
         }
 
-    private fun Canvas.controls(seat: SeatLayout, player: Player, playing: Boolean, delta: Int) {
+    private fun Canvas.controls(
+        layout: TableLayout,
+        seat: SeatLayout,
+        player: Player,
+        delta: Int,
+        scoreInk: Int = player.tint.ink,
+    ) {
+        val playing = layout.game.playing
         val ink = player.tint.ink
         if (!playing) {
             val crown = seat.controls.firstOrNull { it.action == Action.COMMANDERS }
@@ -291,7 +276,8 @@ internal class TablePainter {
             }
         }
         for (t in seat.controls) {
-            at(t.at, t.angle, t.radius / TableMetrics.controlRadius) {
+            val angle = if (t.action == Action.DAMAGE_TOTAL) seat.rotation else t.angle
+            at(t.at, angle, t.radius / TableMetrics.controlRadius) {
                 when (t.action) {
                     Action.UP,
                     Action.DOWN -> {
@@ -299,12 +285,12 @@ internal class TablePainter {
                         // Replace just the active sign with its running change.
                         if (delta != 0 && up == (delta > 0)) {
                             val text = (if (up) "+" else "−") + abs(delta.toLong())
-                            label(text, 0f, 0f, Type.delta, 94f, ink)
+                            label(text, 0f, 0f, Type.delta, 94f, scoreInk)
                         } else
                             sign(
                                 up,
                                 Style.lifeSignRadius,
-                                faded(ink, Style.signOpacity),
+                                faded(scoreInk, Style.signOpacity),
                                 Style.lifeSignStroke,
                             )
                     }
@@ -326,6 +312,12 @@ internal class TablePainter {
                             Style.iconStroke,
                         )
                     Action.CROWN,
+                    Action.DAMAGE_TOTAL ->
+                        commanderMark(
+                            layout.commanders.getValue(t.commander),
+                            t,
+                            if (t == layout.damageSource) layout.damageProgress else 0f,
+                        )
                     Action.COMMANDERS -> {
                         if (playing) pill(Pill.radius, Pill.radius)
                         val color =

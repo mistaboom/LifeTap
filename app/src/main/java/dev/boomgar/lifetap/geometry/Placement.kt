@@ -46,7 +46,25 @@ internal class Placement(polygon: List<Pt>, extraEdges: List<HalfPlane> = emptyL
 
     /** Bound the origin of a group by the most restrictive member at each polygon edge. */
     fun contain(group: List<Obstacle>): List<HalfPlane> = edges.map { (n, limit) ->
-        HalfPlane(n, limit + group.maxOf { it.clearance - n.dot(it.at) })
+        HalfPlane(
+            n,
+            limit + group.maxOf { abs(n.x) * it.w + abs(n.y) * it.h + it.clearance - n.dot(it.at) },
+        )
+    }
+
+    /** Move several shapes as one. Express each collision as a forbidden group origin. */
+    fun nearestGroup(preferred: Pt, group: List<Obstacle>, obstacles: List<Obstacle>): Pt? {
+        val blocked = group.flatMap { part ->
+            obstacles.map { fixed ->
+                Obstacle(
+                    fixed.at - part.at,
+                    fixed.w + part.w,
+                    fixed.h + part.h,
+                    fixed.clearance + part.clearance,
+                )
+            }
+        }
+        return search(preferred, 0f, 0f, blocked, contain(group))
     }
 
     /**

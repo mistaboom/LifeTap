@@ -33,6 +33,7 @@ internal enum class Action {
     COMMANDERS,
     CROWN,
     COUNTERS,
+    DAMAGE_TOTAL,
     UP,
     DOWN,
 }
@@ -49,7 +50,9 @@ internal data class Target(
     val sides: Int = 0,
 ) {
     val hitRadius
-        get() = max(TableMetrics.minimumHitRadius, radius)
+        get() =
+            if (action == Action.DAMAGE_TOTAL) radius
+            else max(TableMetrics.minimumHitRadius, radius)
 
     private val extension
         get() = if (action == Action.COUNTERS && caption.isNotEmpty()) radius * .7f else 0f
@@ -68,6 +71,8 @@ internal data class Target(
         return hypot(max(0f, abs(offset.x) - extension), offset.y) <= hitRadius
     }
 }
+
+internal data class CommanderDisplay(val owner: Player, val commander: Commander, val number: Int)
 
 internal data class SeatLayout(
     val number: Pt,
@@ -97,13 +102,19 @@ private class SeatEndpoints(
     playing: Boolean,
     radius: Float,
     outerRadius: Float,
+    rowIds: List<Int>,
 ) {
-    private val closed = SeatPlacement(board, index, player, dividers).layout(playing)
+    private val closed =
+        SeatPlacement(board, index, player, dividers)
+            .layout(playing)
+            .withDamageRow(board, index, TableMetrics.playHubRadius, rowIds)
     private val open by
         lazy(LazyThreadSafetyMode.NONE) {
             if (playing) {
                 val centered =
-                    SeatPlacement(board, index, player, emptyList(), radius, closed).layout(true)
+                    SeatPlacement(board, index, player, emptyList(), radius, closed)
+                        .layout(true)
+                        .withDamageRow(board, index, radius, rowIds, closed)
                 RingPlacement(board, index, closed, TableMetrics.playHubRadius, radius)
                     .fit(centered, minimumSize = 25f)
             } else {
@@ -117,7 +128,9 @@ private class SeatEndpoints(
     private val expanded by
         lazy(LazyThreadSafetyMode.NONE) {
             val centered =
-                SeatPlacement(board, index, player, emptyList(), outerRadius, open).layout(true)
+                SeatPlacement(board, index, player, emptyList(), outerRadius, open)
+                    .layout(true)
+                    .withDamageRow(board, index, outerRadius, rowIds, open)
             RingPlacement(board, index, open, radius, outerRadius).fit(centered)
         }
 
@@ -242,6 +255,29 @@ internal class TableLayout(
             }
         }
 
+    val commanders: Map<Int, CommanderDisplay> =
+        if (previous?.game?.players === game.players) previous.commanders
+        else
+            buildMap {
+                for (owner in game.players) owner.commanders.forEachIndexed { index, commander ->
+                    put(commander.id, CommanderDisplay(owner, commander, index + 1))
+                }
+            }
+
+    // Keep a zero for the selected source while dealing damage. This makes the first hit
+    // and corrections through zero update only a number, without moving any controls.
+    private val rowIds =
+        game.players.map { player ->
+            if (!game.playing) emptyList()
+            else
+                commanders.values
+                    .filter { entry ->
+                        (entry.commander.damage[player.id] ?: 0) > 0 ||
+                            (entry.commander.id == damageCommander && player.id != entry.owner.id)
+                    }
+                    .map { it.commander.id }
+        }
+
     // Cache by the two bounding rays. A drag only changes the adjoining seats.
     private val endpoints: List<SeatEndpoints> =
         game.players.mapIndexed { i, p ->
@@ -252,6 +288,7 @@ internal class TableLayout(
                     previous.game.players.size == game.players.size &&
                     previous.board.sectors[i].polygon == board.sectors[i].polygon &&
                     previous.game.playing == game.playing &&
+                    previous.rowIds[i] == rowIds[i] &&
                     previous.game.players[i].sameControls(p)
             )
                 previous.endpoints[i]
@@ -266,6 +303,7 @@ internal class TableLayout(
                     game.playing,
                     expandedRadius,
                     fullRadius,
+                    rowIds[i],
                 )
         }
     val normalSeats = endpoints.mapIndexed { i, endpoint ->
@@ -280,19 +318,42 @@ internal class TableLayout(
             seat.controls.find { it.action == Action.CROWN && it.commander == id }
         }
     }
+
+    // Damage belongs to a player. When that player has partners, one connection to the
+    // nearest visible crown represents the whole seat. Switching pages never changes damage.
+    val receivingCrowns =
+        damageSource
+            ?.let { source ->
+                normalSeats.mapIndexedNotNull { index, seat ->
+                    if (game.players[index].id == source.id) null
+                    else
+                        seat.controls
+                            .filter { it.action == Action.CROWN }
+                            .minByOrNull { (it.at - source.at).length() }
+                }
+            }
+            .orEmpty()
+
     val seats =
         if (damageSource == null) normalSeats
         else
             normalSeats.mapIndexed { i, seat ->
-                seat.linkTo(damageSource, board.sectors[i].polygon, board.center, damageProgress)
+                val receiving = receivingCrowns.find { it.id == game.players[i].id }
+                seat.linkTo(damageSource, board.sectors[i].polygon, receiving, damageProgress)
             }
+    private val readouts = normalSeats.map { seat ->
+        seat.controls.filter { it.action == Action.DAMAGE_TOTAL || it.action == Action.COUNTERS }
+    }
     val scorePills = seats.map {
         if (!game.playing || damageSource != null) it.scorePill() else null
     }
     val targets =
-        if (damageSource != null) seats.flatMap { it.controls }
+        if (damageSource != null) seats.flatMap { it.controls } + readouts.flatten()
         else if (this.menuProgress == 1f || setupConfirmation) menuButtons + outerButtons + hub
         else seats.flatMap { it.controls } + dividers + hub
+
+    fun readOnly(t: Target) =
+        t.action == Action.DAMAGE_TOTAL || (damageSource != null && t.action == Action.COUNTERS)
 
     private fun divider(i: Int): List<Target> {
         val v = board.ends[i] - board.center
@@ -319,8 +380,14 @@ internal class TableLayout(
         if (damageSource != null) {
             val index = board.hit(point)
             val seat = seats[index]
+            readouts[index]
+                .filter { it.contains(point) }
+                .minByOrNull { (point - it.at).length() }
+                ?.let {
+                    return it
+                }
             if (game.players[index].id == damageSource.id) return damageSource
-            // The tally on the bridge is a readout. Only the pill and its signs deal damage.
+            // Only the pill and its signs deal damage.
             if (
                 scorePills[index]?.contains(point) == true ||
                     seat.controls.any { it.contains(point) }

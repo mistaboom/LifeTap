@@ -173,7 +173,7 @@ internal class TableView(
             advanceRoll()
             return
         }
-        if (!wheel.enabled(t.action)) return
+        if (!wheel.enabled(t.action) || scene().readOnly(t)) return
         if (damage.commander != null && !damage.active) return
         if (t.action in lifeActions && t.commander != (damage.commander ?: -1)) return
         when {
@@ -218,7 +218,7 @@ internal class TableView(
             else if (wheel.visible && (point - layout.board.center).length() > layout.outerRadius)
                 Target(Action.BACKGROUND, point, 0f)
             else layout.hit(point)
-        if (!wheel.enabled(t.action)) return
+        if (!wheel.enabled(t.action) || layout.readOnly(t)) return
         if (
             presses.isNotEmpty() &&
                 (!layout.game.playing ||
