@@ -51,6 +51,13 @@ class TableViewTest {
         send(MotionEvent.ACTION_UP, p)
     }
 
+    private fun hold(point: Pt) {
+        send(MotionEvent.ACTION_DOWN, point)
+        shadowOf(Looper.getMainLooper())
+            .idleFor(ViewConfiguration.getLongPressTimeout() + 10L, TimeUnit.MILLISECONDS)
+        send(MotionEvent.ACTION_UP, point)
+    }
+
     private fun drag(from: Pt, to: Pt) {
         send(MotionEvent.ACTION_DOWN, from)
         send(MotionEvent.ACTION_MOVE, to)
@@ -294,7 +301,7 @@ class TableViewTest {
                         total.virtualId(table.targets.indexOf(total))
                     )
                 )
-            assertFalse(node.isClickable)
+            assertEquals(table.damageSource == null, node.isClickable)
             assertTrue(node.contentDescription.contains("1 damage from"))
             assertTrue(node.contentDescription.contains("commander 2"))
         }
@@ -303,7 +310,75 @@ class TableViewTest {
         settle()
         checkReadout(layout())
         tap(at(Action.DAMAGE_TOTAL, 1))
-        assertEquals(dealt, game)
+        settle()
+        val ring = counterRing(CounterMenu(2, commander = id))
+        tap(ring.targets.single { it.action == Action.COUNTER_UP }.at)
+        assertEquals(dealt.setDamage(id, 2, 2), game)
+        tap(ring.board.center)
+        settle()
+        tap(at(Action.UP, 1))
+        assertEquals(dealt.setDamage(id, 2, 2).adjustLife(2, 1), game)
+        assertNull(panel)
+    }
+
+    @Test
+    fun directDamageCorrectionUsesTheRecipientRingAndChangesOnlyTheChosenPartner() {
+        val setup = pixelTable().addCommander(1)
+        val (first, partner) = setup.players.first().commanders
+        game =
+            setup
+                .start()
+                .dismissOpeningRoll()
+                .adjustCommanderLife(first.id, 3, -4)
+                .adjustCommanderLife(partner.id, 3, -2)
+                .adjustCommanderLife(partner.id, 2, -6)
+                .adjustCounter(3, "Poison", 5)
+        val dealt = game
+        val flag =
+            layout().seat(3).controls.single {
+                it.action == Action.DAMAGE_TOTAL && it.commander == partner.id
+            }
+        val ring = counterRing(CounterMenu(3, commander = partner.id))
+        val up = ring.targets.single { it.action == Action.COUNTER_UP }
+        val down = ring.targets.single { it.action == Action.COUNTER_DOWN }
+        val ordinary = counterRing(CounterMenu(3, key = "Poison"))
+        assertEquals(ordinary.targets.single { it.action == Action.COUNTER_UP }.at, up.at)
+        assertEquals(ordinary.targets.single { it.action == Action.COUNTER_DOWN }.at, down.at)
+        val offset = Pt(flag.extension, 0f).rotate(flag.angle)
+        // Either end opens the same editor, including the inverted partner crown.
+        tap(flag.at - offset)
+        settle()
+        val node =
+            requireNotNull(
+                view.accessibilityNodeProvider.createAccessibilityNodeInfo(
+                    up.virtualId(ring.targets.indexOf(up))
+                )
+            )
+        assertTrue(node.isLongClickable)
+        assertTrue(node.contentDescription.contains("commander 2"))
+        assertTrue(node.contentDescription.contains("Life stays unchanged"))
+        hold(up.at)
+        assertEquals(dealt.setDamage(partner.id, 3, 12), game)
+        tap(down.at)
+        assertEquals(dealt.setDamage(partner.id, 3, 11), game)
+        tap(ring.board.center)
+        settle()
+        tap(flag.at + offset)
+        settle()
+        hold(down.at)
+        assertEquals(dealt.setDamage(partner.id, 3, 1), game)
+        hold(down.at)
+        settle()
+        val cleared = dealt.setDamage(partner.id, 3, 0)
+        assertEquals(cleared, Game.decode(game.encode()))
+        assertFalse(
+            layout().seat(3).controls.any {
+                it.action == Action.DAMAGE_TOTAL && it.commander == partner.id
+            }
+        )
+        // Crossing zero removes this flag and dismisses the wheel.
+        tap(at(Action.UP, 2))
+        assertEquals(cleared.adjustLife(3, 1), game)
         assertNull(panel)
     }
 
@@ -435,12 +510,6 @@ class TableViewTest {
         val down = ring.targets.single { it.action == Action.COUNTER_DOWN }.at
         tap(up)
         assertEquals(2, game.players[2].counters["Poison"])
-        fun hold(point: Pt) {
-            send(MotionEvent.ACTION_DOWN, point)
-            shadowOf(Looper.getMainLooper())
-                .idleFor(ViewConfiguration.getLongPressTimeout() + 10L, TimeUnit.MILLISECONDS)
-            send(MotionEvent.ACTION_UP, point)
-        }
         hold(up)
         assertEquals(12, game.players[2].counters["Poison"])
         hold(down)
@@ -821,6 +890,7 @@ class TableViewTest {
         val adjust = CounterMenu(3, key = "Poison")
         counterPreview("edit-mid", withFlags, adjust, .5f)
         counterPreview("edit", withFlags, adjust)
+        counterPreview("damage-edit", sample, CounterMenu(2, commander = second))
         render("pixel-t-setup", TableLayout(pixel, 448f, 997f))
         render("pixel-t-25", TableLayout(pixel.setStartingLife(25), 448f, 997f))
         render(

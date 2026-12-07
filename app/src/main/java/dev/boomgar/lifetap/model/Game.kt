@@ -231,14 +231,22 @@ data class Game(
     fun setCasts(commanderId: Int, value: Int) =
         updateCommander(commanderId) { it.copy(casts = value.coerceAtLeast(0)) }
 
-    /** Correct a running total independently of life. */
-    fun setDamage(commanderId: Int, targetId: Int, value: Int): Game {
+    private fun changeDamage(commanderId: Int, targetId: Int, update: (Int) -> Int): Game {
         if (players.none { it.id == targetId }) return this
         return updateCommander(commanderId) {
+            val value = update(it.damage[targetId] ?: 0)
             val damage = if (value <= 0) it.damage - targetId else it.damage + (targetId to value)
             it.copy(damage = damage)
         }
     }
+
+    /** Correct a running total independently of life. */
+    fun setDamage(commanderId: Int, targetId: Int, value: Int) =
+        changeDamage(commanderId, targetId) { value }
+
+    /** Direct flag edits correct the recorded total without changing the recipient's life. */
+    fun adjustDamage(commanderId: Int, targetId: Int, delta: Int) =
+        changeDamage(commanderId, targetId) { it.plusBounded(delta) }
 
     fun dealDamage(
         commanderId: Int,
@@ -247,12 +255,8 @@ data class Game(
         subtractLife: Boolean = true,
     ): Game {
         if (amount <= 0) return this
-        val commander =
-            players.firstNotNullOfOrNull { p ->
-                p.commanders.find { it.id == commanderId }
-            } ?: return this
-        val total = (commander.damage[targetId] ?: 0).plusBounded(amount)
-        val result = setDamage(commanderId, targetId, total)
+        if (players.none { p -> p.commanders.any { it.id == commanderId } }) return this
+        val result = adjustDamage(commanderId, targetId, amount)
         return if (subtractLife) result.adjustLife(targetId, -amount) else result
     }
 

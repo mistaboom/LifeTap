@@ -33,8 +33,8 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
     var counterMenu: CounterMenu? = null
         private set
 
-    fun counters(id: Int, key: String? = null) {
-        counterMenu = CounterMenu(id, key)
+    fun counters(menu: CounterMenu) {
+        counterMenu = menu
         outer = Action.COUNTERS
         animateTo(1f)
     }

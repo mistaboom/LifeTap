@@ -20,13 +20,14 @@ Tap your crown to deal commander damage. The center button shrinks away. The oth
 
 - In an **outlined slice**, tap the **−** side to deal one commander damage and subtract one life. Tap the **+** side to restore life and remove damage, down to zero damage. The split runs through the rotated life total. Hold either side for tens. The whole slice responds, including the damage flags.
 - Tap anywhere in **your unoutlined slice** to finish. Android Back also works. Everyone’s original orientation returns.
-- Each damage flag shows the source crown and its running total. While a crown is selected, its flag also shows zero. When you finish, regular counters return and only positive damage totals stay visible beside them. Tapping a damage flag during normal play leaves life unchanged.
+- Each damage flag shows the source crown and its running total. While a crown is selected, its flag also shows zero. When you finish, regular counters return and only positive damage totals stay visible beside them.
+- To correct a recorded damage total during normal play, tap its flag. The same **+** and **−** ring used for counters opens facing the receiving player. These corrections leave life unchanged. Use the source crown when you want to change both damage and life.
 - The second partner uses inverted colors on both its crown and its damage circles.
 - Hold a crown during normal play to open its existing tax, cast and damage correction controls.
 
 ## Counters
 
-- Tap the stacked layers during setup or play. The center ring faces your seat, with poison at the top. Tap a symbol to add one and close the ring. Tap **Aa** to spell a custom name with the ring and confirm with the green check.
+- Tap the stacked layers during setup or play. The inner ring faces your seat, with poison at the top and four other common symbols around it. The outer ring holds the remaining symbols and **Aa** for custom names. Tap a symbol to add one and close the ring, or use **Aa** to spell a name and confirm with the green check.
 - Every counter has its own flag. Tap the icon or number to slide the number into the center. Tap **+** above it or **−** below it, relative to your seat. Hold for tens. Decreasing to zero removes the flag.
 - Tap the center number, tap outside the ring, or use Android Back to finish. The number slides back to its icon.
 - Adding flags leaves life totals, crowns and the stack button in place. Flags wrap or shrink to fit the available space. Only opening a central ring moves the surrounding controls.
@@ -35,7 +36,7 @@ The app saves the current table locally and keeps the screen awake while open. F
 
 ## Table menu
 
-Tap the center button to expand the radial menu. Totals and controls move aside as each ring opens. The selected icon stays bright and the other actions dim. The center **×** and Android Back close one ring at a time. Tap outside to close both.
+Tap the center button to expand the radial menu. The center stays the same size and each ring adds the same width. Totals and controls move aside as each ring opens. The selected icon stays bright and the other actions dim. The center **×** and Android Back close one ring at a time. Tap outside to close both.
 
 - **Dice** offers d2, d4, d6, d8, d10, d12, d20 and d100. Tap a die to replace its label with the result. Tap again to reroll. Only the last die shows a result. Rolling another die restores the previous label. Closing the ring clears the result. Only the central dice ring underlines results that can be misread upside down. All player-facing numbers stay unmarked.
 - **Restart** resets life, counters, commander damage and tax, then rolls for first player again.
@@ -65,7 +66,8 @@ On a filesystem without executable permissions, use `bash gradlew` in place of `
 - `TableView` handles Android pointers, timing, and haptics. `TablePainter` renders the board.
 - `DamageRow` fits counter and commander flags around the fixed seat controls.
 - `CommanderMode` handles the temporary crown selection and animation. `CommanderLayout` rotates and fits the linked totals and tap targets.
-- `CounterDial` defines the seat-facing ring and its touch targets. `CounterPainter` draws the ring, flags and moving number. `CounterIcons` holds the vector artwork.
+- `DialRing` positions the targets for every radial menu. `BoardDrawing.drawRings` paints their shared surfaces, dividers and confirmation symbols using `LifeTapTheme.Dial`.
+- `CounterDial` defines the seat-facing controls for counters and damage corrections. `CounterPainter` draws the icons, flags and moving number. `CounterIcons` holds the vector artwork.
 - `RadialMenu` manages the rings, their animation and the temporary die result. `TableMotion` presents the opening roll. Only the final opening roll is saved.
 - `TableDialog` routes requests to the Compose editors in `dialog`, which share input controls.
 - `MainActivity` owns the current game. `GameStore` reads and writes the local save.

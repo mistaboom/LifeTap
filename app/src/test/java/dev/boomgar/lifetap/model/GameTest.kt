@@ -333,6 +333,17 @@ class GameTest {
     }
 
     @Test
+    fun directDamageCorrectionsClampAtBothEndsAndLeaveLifeUntouched() {
+        val nearLimit = game.setDamage(commander, second.id, Int.MAX_VALUE - 1)
+        val limit = nearLimit.adjustDamage(commander, second.id, 10)
+        assertEquals(game.setDamage(commander, second.id, Int.MAX_VALUE), limit)
+        assertEquals(game, limit.adjustDamage(commander, second.id, Int.MIN_VALUE))
+        assertEquals(game, game.adjustDamage(commander, second.id, -10))
+        assertEquals(game, game.adjustDamage(-1, second.id, 1))
+        assertEquals(game, game.adjustDamage(commander, -1, 1))
+    }
+
+    @Test
     fun commanderLifeChangesFollowOnePartnerAndOneRecipientAtATime() {
         val pair = game.addCommander(first.id).start().dismissOpeningRoll()
         val partner = pair.players.first().commanders.last().id

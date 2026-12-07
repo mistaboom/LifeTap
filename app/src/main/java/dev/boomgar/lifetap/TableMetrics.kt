@@ -7,26 +7,30 @@ package dev.boomgar.lifetap
 internal object TableMetrics {
     // Distance from the center of a flag to either circular cap, in units of its radius.
     const val flagExtension = .85f
-    const val pickerDepth = 1.8f
-    const val pickerCenterFraction = .51f
-    const val adjustmentCenterFraction = .49f
-    const val flagRadius = 18f
     const val flagSpacing = 7f
     const val pillInset = 1f
     const val pillRoundness = 1f
-    const val controlRadius = 21f
+    // The painted stack, crown and flag disks share a diameter. Leave room for the
+    // inset and touch padding around the artwork.
+    const val diskRadius = 20f
+    const val flagRadius = diskRadius
+    const val controlRadius = diskRadius + pillInset
     const val controlStep = 44f
     const val minimumHitRadius = 22f
     const val scoreSize = 104f
     const val scoreHalfWidth = 70f
     const val signOffset = 67f
-    const val setupHubRadius = 39f
-    const val playHubRadius = 32f
-    const val menuRadius = 104f
-    const val outerMenuRadius = 160f
-    const val menuRing = 68f
-    const val menuButtonRadius = 24f
-    const val hubClearance = 44f
+    // Every dial uses the same center and equal-width rings, even on smaller boards.
+    const val hubRadius = 2f * diskRadius
+    const val ringWidth = 3f * diskRadius
+    const val menuRadius = hubRadius + ringWidth
+    const val outerMenuRadius = menuRadius + ringWidth
+    const val hubClearance = hubRadius + 4f
+    const val primarySymbols = 5
+
+    fun dialScale(width: Float, height: Float) =
+        minOf(1f, minOf(width, height) * .40f / outerMenuRadius)
+
     const val edgeMargin = 10f
     const val dividerRadius = 21f
     const val dividerHitRadius = 24f

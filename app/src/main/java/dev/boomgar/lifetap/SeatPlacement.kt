@@ -85,8 +85,9 @@ internal class SeatPlacement(
         return SeatLayout(center, M.scoreSize * fit.scale, angle, controls)
     }
 
-    // Preserve separation along a fixed axis while each tool and the number move linearly.
-    private fun paths(group: Group, scale: Float, unit: Float): List<HalfPlane> = buildList {
+    // Keep tools outside the growing disk. Allow them to slide sideways past a moving
+    // sign when the seat narrows. RingPlacement checks the entire path against the score.
+    private fun paths(group: Group, unit: Float): List<HalfPlane> = buildList {
         val start = requireNotNull(closed)
         val r = M.controlRadius * unit
         for (tool in group.buttons) {
@@ -97,22 +98,9 @@ internal class SeatPlacement(
                         .at
                 )
             val offset = tool.at * unit
-            fun avoid(old: Pt, end: Pt, radius: Float) {
-                val delta = from - old
-                val n = delta * (1f / delta.length())
-                add(HalfPlane(n, n.dot(end - offset) + r + radius))
-            }
-            avoid(hub, hub, hubClearance)
-            avoid(local(start.number), origin, M.scoreHalfWidth * scale)
-            for (sign in start.controls) {
-                val y =
-                    when (sign.action) {
-                        Action.UP -> -M.signOffset
-                        Action.DOWN -> M.signOffset
-                        else -> continue
-                    }
-                avoid(local(sign.at), Pt(0f, y * scale), r)
-            }
+            val delta = from - hub
+            val n = delta * (1f / delta.length())
+            add(HalfPlane(n, n.dot(hub - offset) + r + hubClearance))
         }
     }
 
@@ -145,7 +133,7 @@ internal class SeatPlacement(
                     group.h * unit,
                     radius,
                     occupied,
-                    if (preservePaths) paths(group, scale, unit) else emptyList(),
+                    if (preservePaths) paths(group, unit) else emptyList(),
                 )
             val far = place(counter, true, obstacles) ?: continue
             val occupied = obstacles + Obstacle(far, counter.w * unit, counter.h * unit, radius)
@@ -339,6 +327,6 @@ internal class RingPlacement(
     }
 }
 
-// Let the controls start moving before the disk fills the space they leave.
+// Seat motion and ring growth follow the same animated fraction.
 internal fun ringRadius(inner: Float, outer: Float, progress: Float) =
-    inner + (outer - inner) * progress * progress
+    inner + (outer - inner) * progress

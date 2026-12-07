@@ -184,8 +184,10 @@ internal class TableView(
                 damage.open(t.commander)
                 tick()
             }
-            t.action == Action.COUNTERS -> wheel.counters(t.id)
-            t.action == Action.COUNTER_VALUE -> wheel.counters(t.id, t.key)
+            t.action == Action.COUNTERS -> wheel.counters(CounterMenu(t.id))
+            t.action == Action.COUNTER_VALUE -> wheel.counters(CounterMenu(t.id, key = t.key))
+            t.action == Action.DAMAGE_TOTAL ->
+                wheel.counters(CounterMenu(t.id, commander = t.commander))
             t.action == Action.COUNTER_CUSTOM -> wheel.name(CounterName())
             t.action == Action.COUNTER_CHAR -> wheel.name(wheel.counterMenu?.name?.select(t.key))
             t.action == Action.COUNTER_CANCEL -> wheel.back()
@@ -193,8 +195,7 @@ internal class TableView(
                 t.action == Action.COUNTER_PICK ||
                 t.action == Action.COUNTER_SAVE -> {
                 commands.activate(t, held)
-                val removed = t.key !in current().players.first { it.id == t.id }.counters
-                if (t.action !in counterSteps || removed) wheel.close()
+                if (t.action !in counterSteps || scene().counterDial?.value == 0) wheel.close()
             }
             t.action == Action.HUB &&
                 (wheel.outer == Action.DISABLE || wheel.counterMenu != null) -> wheel.close()

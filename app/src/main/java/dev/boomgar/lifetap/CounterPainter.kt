@@ -8,8 +8,6 @@ import dev.boomgar.lifetap.LifeTapTheme.Dial
 import dev.boomgar.lifetap.LifeTapTheme.Pill
 import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.Player
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** Both kinds of total share one silhouette. A partner reverses the crown disk. */
 internal class CounterPainter : BoardDrawing() {
@@ -52,74 +50,62 @@ internal class CounterPainter : BoardDrawing() {
     fun drawDial(canvas: Canvas, layout: TableLayout, dial: CounterDial) =
         with(canvas) {
             val progress = layout.outerProgress
-            val ink = dial.player.tint.ink
+            val ink = (dial.source?.owner ?: dial.player).tint.ink
             val selected = layout.seat(dial.player.id).controls.firstOrNull(dial.menu::selects)
-            drawColor(faded(dark, (Counter.shade * progress).roundToInt()))
             if (selected != null) {
-                if (dial.menu.key != null) drawFlag(this, layout, dial.player, selected)
+                if (dial.menu.editing) drawFlag(this, layout, dial.player, selected)
                 else
                     at(selected.at, selected.angle, selected.radius / TableMetrics.controlRadius) {
                         drawCircle(0f, 0f, Pill.radius, solid(ink))
                         drawStack(this, dark)
                     }
             }
-            fading(progress) {
-                at(dial.center) {
-                    drawCircle(
-                        0f,
-                        0f,
-                        dial.radius + Board.menuOutlineWidth,
-                        solid(Board.menuOutline),
-                    )
-                    drawCircle(0f, 0f, dial.radius, solid(Dial.ring))
-                    spokes(dial.center, dial.wedges, dial.inner, dial.radius, progress)
-                    drawCircle(0f, 0f, dial.inner, solid(dark))
-                    drawCircle(
-                        0f,
-                        0f,
-                        dial.inner,
-                        stroke(Dial.separatorWidth, faded(ink, Dial.separatorOpacity)),
-                    )
+            drawRings(layout) { t ->
+                when (t.action) {
+                    Action.COUNTER_PICK -> {
+                        if (t.key in dial.player.counters)
+                            drawCircle(
+                                0f,
+                                0f,
+                                Counter.iconDisk,
+                                solid(faded(ink, Counter.activeWash)),
+                            )
+                        scale(Dial.menuIconScale, Dial.menuIconScale)
+                        CounterIcons.draw(this, t.key, ink)
+                    }
+                    Action.COUNTER_CUSTOM -> label("Aa", 0f, 0f, Counter.letterSize, 38f, ink)
+                    Action.COUNTER_CHAR -> label(t.key, 0f, 0f, Counter.letterSize, 42f, ink)
+                    Action.COUNTER_UP,
+                    Action.COUNTER_DOWN ->
+                        sign(
+                            t.action == Action.COUNTER_UP,
+                            Dial.symbolRadius,
+                            ink,
+                            Dial.actionStroke,
+                        )
+                    else -> Unit
                 }
-                for (t in dial.wedges) {
-                    val scale = min(1f, t.radius / TableMetrics.menuButtonRadius)
-                    at(t.at, dial.angle, scale) {
-                        when (t.action) {
-                            Action.COUNTER_PICK -> {
-                                if (t.key in dial.player.counters)
-                                    drawCircle(
-                                        0f,
-                                        0f,
-                                        Counter.iconDisk,
-                                        solid(faded(ink, Counter.activeWash)),
-                                    )
-                                at(Pt(0f, 0f), scale = Counter.pickerIconScale) {
-                                    CounterIcons.draw(this, t.key, ink)
-                                }
-                            }
-                            Action.COUNTER_CUSTOM ->
-                                label("Aa", 0f, 0f, Counter.letterSize, 38f, ink)
-                            Action.COUNTER_CHAR ->
-                                label(t.key, 0f, 0f, Counter.letterSize, 38f, ink)
-                            Action.COUNTER_UP,
-                            Action.COUNTER_DOWN ->
-                                sign(
-                                    t.action == Action.COUNTER_UP,
-                                    Counter.signRadius,
-                                    ink,
-                                    Dial.actionStroke,
-                                )
-                            else -> Unit
+            }
+            if (!dial.menu.editing)
+                at(dial.center, dial.angle, layout.dialScale) {
+                    val draft = dial.menu.name
+                    if (draft == null) closeMark(ink)
+                    else {
+                        val lines = draft.text.ifEmpty { "Name" }.chunked(8)
+                        lines.forEachIndexed { i, text ->
+                            val y = (i - (lines.size - 1) / 2f) * Counter.nameLineHeight
+                            label(
+                                text,
+                                0f,
+                                y,
+                                Counter.letterSize,
+                                TableMetrics.hubRadius * 1.6f,
+                                ink,
+                            )
                         }
                     }
                 }
-                if (dial.menu.name != null) nameControls(dial, ink)
-                else if (dial.menu.key == null)
-                    at(dial.center, 45f) {
-                        sign(true, dial.inner * .21f, ink, Dial.actionStroke)
-                    }
-            }
-            if (dial.menu.key != null) {
+            if (dial.menu.editing) {
                 // Draw once, above the moving seats and wheel, so the number crosses dividers
                 // intact.
                 val origin = layout.counterOrigin
@@ -130,37 +116,13 @@ internal class CounterPainter : BoardDrawing() {
                 // At zero the flag has gone. Fade the last value with the ring.
                 fading(if (origin == null) progress else 1f) {
                     at(start + (dial.center - start) * progress, dial.angle) {
-                        drawCircle(0f, 0f, radius, solid(Counter.flagFill))
+                        // Leave the shared hub divider intact as the number lands.
+                        val inset = Dial.separatorWidth * layout.dialScale * progress
+                        if (progress < 1f && radius > inset)
+                            drawCircle(0f, 0f, radius - inset, solid(Counter.flagFill))
                         quantity(dial.value, 0f, radius, ink)
                     }
                 }
             }
         }
-
-    private fun Canvas.nameControls(dial: CounterDial, ink: Int) {
-        val draft = requireNotNull(dial.menu.name)
-        at(dial.center, dial.angle) {
-            label(
-                draft.text.ifEmpty { "Name" },
-                0f,
-                -dial.inner * .31f,
-                Counter.letterSize,
-                dial.inner * 1.64f,
-                ink,
-            )
-        }
-        for (t in dial.middle) at(t.at, dial.angle, t.radius / TableMetrics.menuButtonRadius) {
-            val save = t.action == Action.COUNTER_SAVE
-            fading(if (save && draft.key.isBlank()) Dial.inactiveOpacity / 255f else 1f) {
-                drawCircle(
-                    0f,
-                    0f,
-                    TableMetrics.controlRadius,
-                    solid(if (save) Dial.confirmFill else Dial.cancelFill),
-                )
-                if (save) poly(Dial.confirmInk, Dial.actionStroke, -10f, 0f, -3f, 7f, 10f, -8f)
-                else at(Pt(0f, 0f), 45f) { sign(true, 12f, Dial.cancelInk, Dial.actionStroke) }
-            }
-        }
-    }
 }

@@ -92,27 +92,23 @@ internal object LifeTapTheme {
 
     object Dial {
         const val durationMs = 240L
+        const val boardShade = 76
+        const val symbolRadius = 13f
+        const val menuIconScale = 1.22f
         const val inactiveOpacity = 102
         const val separatorOpacity = 50
         const val separatorWidth = 1f
         const val separatorInset = 8f
-        const val centerRadiusFraction = .83f
-        const val centerFillOpacity = 19
         const val iconStroke = 2.2f
-        const val iconRevealStart = .38f
         const val dotRadius = 2.35f
         const val dotSpacing = 9f
         val ring = 0xff22262b.toInt()
-        val confirmFill = 0xff135d43.toInt()
-        val confirmInk = 0xffc1ffdc.toInt()
-        val cancelFill = 0xff772d37.toInt()
-        val cancelInk = 0xffffd8d6.toInt()
+        val confirmInk = 0xff74e99e.toInt()
+        val cancelInk = 0xffff8585.toInt()
         val resultFill = 0xffa1f8da.toInt()
-        const val ringDesignWidth = TableMetrics.outerMenuRadius - TableMetrics.menuRadius
         const val resultHalfWidth = 28f
         const val resultHalfHeight = 19f
-        const val actionStroke = 3.2f
-        const val removalScale = 1.25f
+        const val actionStroke = 3f
         const val slashGap = 5.5f
     }
 
@@ -122,10 +118,8 @@ internal object LifeTapTheme {
         const val valueWidth = 1.46f
         const val borderFraction = .10f
         const val iconDisk = 21f
-        const val pickerIconScale = 1.22f
         const val letterSize = 21f
-        const val signRadius = 13f
-        const val shade = 88
+        const val nameLineHeight = 18f
         const val activeWash = 38
     }
 

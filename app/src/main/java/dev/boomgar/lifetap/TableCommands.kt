@@ -78,7 +78,9 @@ internal class TableCommands(
             Action.COUNTER_DOWN -> {
                 val amount = if (held) 10 else 1
                 val delta = if (t.action == Action.COUNTER_DOWN) -amount else amount
-                val next = game.adjustCounter(t.id, t.key, delta)
+                val next =
+                    if (t.commander >= 0) game.adjustDamage(t.commander, t.id, delta)
+                    else game.adjustCounter(t.id, t.key, delta)
                 if (next != game) {
                     change(next)
                     feedback()

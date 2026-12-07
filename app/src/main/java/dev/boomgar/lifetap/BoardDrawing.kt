@@ -37,31 +37,65 @@ internal abstract class BoardDrawing {
         }
     }
 
-    /** Bisect adjacent targets, matching the nearest-button rule used for touches. */
-    protected fun Canvas.spokes(
-        center: Pt,
-        buttons: List<Target>,
-        innerRadius: Float,
-        outerRadius: Float,
-        progress: Float,
-    ) {
-        val inset = Dial.separatorInset * progress
-        if (outerRadius - innerRadius <= 2f * inset) return
-        val separator =
-            stroke(
-                Dial.separatorWidth,
-                faded(ivory, (progress * Dial.separatorOpacity).roundToInt()),
+    /** One surface for every menu. The hub stays fixed while each band reveals its icons. */
+    protected fun Canvas.drawRings(layout: TableLayout, icon: Canvas.(Target) -> Unit) {
+        val center = layout.hub.at
+        val scale = layout.dialScale
+        at(center) {
+            drawCircle(
+                0f,
+                0f,
+                layout.outerRadius + Style.menuOutlineWidth * scale,
+                solid(Style.menuOutline),
             )
-        for (target in buttons) {
-            val v = target.at - center
-            val length = v.length()
-            if (length == 0f) continue
-            val ray = (v * (1f / length)).rotate(180f / buttons.size)
-            val inner = ray * (innerRadius + inset)
-            val outer = ray * (outerRadius - inset)
-            drawLine(inner.x, inner.y, outer.x, outer.y, separator)
+            drawCircle(0f, 0f, layout.outerRadius, solid(Dial.ring))
+            drawCircle(0f, 0f, layout.hub.radius, solid(dark))
+            for (ring in layout.rings) {
+                if (ring.scale <= 0f) continue
+                val opacity = (ring.scale / scale).coerceIn(0f, 1f)
+                val separator =
+                    stroke(
+                        Dial.separatorWidth * scale,
+                        faded(ivory, (opacity * Dial.separatorOpacity).roundToInt()),
+                    )
+                drawCircle(0f, 0f, ring.inner, separator)
+                val inset = Dial.separatorInset * ring.scale
+                for (button in ring.buttons) {
+                    // The painted spoke is the same bisector used for touch dispatch.
+                    val ray = (button.at - center).rotate(180f / ring.buttons.size)
+                    val length = ray.length()
+                    if (length == 0f) continue
+                    val from = ray * ((ring.inner + inset) / length)
+                    val to = ray * ((ring.outer - inset) / length)
+                    drawLine(from.x, from.y, to.x, to.y, separator)
+                }
+            }
+        }
+        for (ring in layout.rings) {
+            if (ring.scale <= 0f) continue
+            for (t in ring.buttons) at(t.at, t.angle, ring.scale) {
+                when (t.action) {
+                    Action.CONFIRM,
+                    Action.CONFIRM_DISABLE,
+                    Action.EDIT_LAYOUT,
+                    Action.COUNTER_SAVE -> {
+                        val color =
+                            if (layout.interactive(t)) Dial.confirmInk
+                            else faded(Dial.confirmInk, Dial.inactiveOpacity)
+                        poly(color, Dial.actionStroke, -12f, 0f, -4f, 8f, 12f, -9f)
+                    }
+                    Action.CANCEL,
+                    Action.COUNTER_CANCEL -> closeMark(Dial.cancelInk)
+                    else -> icon(t)
+                }
+            }
         }
     }
+
+    protected fun Canvas.closeMark(color: Int) =
+        at(Pt(0f, 0f), 45f) {
+            sign(true, Dial.symbolRadius, color, Dial.actionStroke)
+        }
 
     protected fun Canvas.crown(color: Int) {
         poly(

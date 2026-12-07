@@ -59,9 +59,7 @@ internal data class Target(
     val key: String = "",
 ) {
     val hitRadius
-        get() =
-            if (action == Action.DAMAGE_TOTAL) radius
-            else max(TableMetrics.minimumHitRadius, radius)
+        get() = max(TableMetrics.minimumHitRadius, radius)
 
     val extension
         get() =
@@ -113,6 +111,7 @@ private class SeatEndpoints(
     player: Player,
     dividers: List<Target>,
     playing: Boolean,
+    hubRadius: Float,
     radius: Float,
     outerRadius: Float,
     rowIds: List<Int>,
@@ -124,7 +123,7 @@ private class SeatEndpoints(
             .withDamageRow(
                 board,
                 index,
-                if (playing) TableMetrics.playHubRadius else TableMetrics.setupHubRadius,
+                hubRadius,
                 rowIds,
                 counterKeys = keys,
                 dividers = if (playing) emptyList() else dividers,
@@ -136,15 +135,14 @@ private class SeatEndpoints(
                     SeatPlacement(board, index, player, emptyList(), radius, closed)
                         .layout(true)
                         .withDamageRow(board, index, radius, rowIds, closed, keys)
-                RingPlacement(board, index, closed, TableMetrics.playHubRadius, radius)
+                RingPlacement(board, index, closed, hubRadius, radius)
                     .fit(centered, minimumSize = 25f)
             } else {
                 val centered =
                     SeatPlacement(board, index, player, emptyList(), radius)
                         .layout(false)
                         .withDamageRow(board, index, radius, rowIds, closed, keys)
-                RingPlacement(board, index, closed, TableMetrics.setupHubRadius, radius)
-                    .fit(centered)
+                RingPlacement(board, index, closed, hubRadius, radius).fit(centered)
             }
         }
 
@@ -212,33 +210,11 @@ internal class TableLayout(
         } ?: Board(width, height, game.players.size, game.angles)
     private val dividerButtons = board.ends.indices.flatMap(::divider)
     val dividers = if (game.playing) emptyList() else dividerButtons
-    val hub =
-        Target(
-            Action.HUB,
-            board.center,
-            if (game.playing) TableMetrics.playHubRadius else TableMetrics.setupHubRadius,
-        )
-
-    private val expandedRadius = min(TableMetrics.menuRadius, min(width, height) * .28f)
-    val menuRadius = hub.radius + (expandedRadius - hub.radius) * this.menuProgress
-    val menuButtons =
-        if (this.menuProgress == 0f) emptyList()
-        else {
-            val ring =
-                TableMetrics.menuRing * expandedRadius / TableMetrics.menuRadius * this.menuProgress
-            listOf(Action.DICE, Action.RESTART, Action.MENU, Action.PENCIL).mapIndexed {
-                index,
-                action ->
-                Target(
-                    action,
-                    board.center + direction(-90f + index * 90f) * ring,
-                    TableMetrics.menuButtonRadius,
-                )
-            }
-        }
-
+    val dialScale = TableMetrics.dialScale(width, height)
+    val hub = Target(Action.HUB, board.center, TableMetrics.hubRadius * dialScale)
+    private val expandedRadius = TableMetrics.menuRadius * dialScale
+    private val fullRadius = TableMetrics.outerMenuRadius * dialScale
     private val setupConfirmation = !game.playing && outer == Action.DISABLE
-    private val fullRadius = min(TableMetrics.outerMenuRadius, min(width, height) * .40f)
     val outerProgress =
         if (
             counterMenu != null ||
@@ -248,60 +224,61 @@ internal class TableLayout(
         )
             outerProgress.coerceIn(0f, 1f)
         else 0f
-    // The quantity wheel needs only the first expansion. The symbol wheel also uses
-    // part of the second, so each wedge has room for a fingertip.
-    private val counterDepth =
-        this.outerProgress * if (counterMenu?.key == null) TableMetrics.pickerDepth else 1f
-    private val counterInner = counterDepth.coerceAtMost(1f)
-    private val counterOuter = (counterDepth - 1f).coerceAtLeast(0f)
-    val outerRadius =
+
+    // Seat fitting and drawing share the same two expansion stages. A two-ring picker
+    // opens both bands together inside the available radius, keeping the hub fixed.
+    private val depth =
         when {
-            counterMenu != null ->
-                ringRadius(
-                    hub.radius + (expandedRadius - hub.radius) * counterInner,
-                    fullRadius,
-                    counterOuter,
-                )
-            setupConfirmation -> ringRadius(menuRadius, expandedRadius, this.outerProgress)
-            else -> ringRadius(menuRadius, fullRadius, this.outerProgress)
+            counterMenu != null -> this.outerProgress * if (counterMenu.editing) 1f else 2f
+            setupConfirmation -> this.outerProgress
+            else -> this.menuProgress + this.outerProgress
         }
-    val counterDial = counterMenu?.let { menu ->
-        CounterDial(menu, game.players.first { it.id == menu.id }, board.center, outerRadius)
-    }
-    val outerButtons =
-        if (this.outerProgress == 0f || counterMenu != null) emptyList()
+    private val firstProgress = depth.coerceAtMost(1f)
+    private val secondProgress = (depth - 1f).coerceAtLeast(0f)
+    val menuRadius = ringRadius(hub.radius, expandedRadius, this.menuProgress)
+    val outerRadius =
+        if (secondProgress > 0f) ringRadius(expandedRadius, fullRadius, secondProgress)
+        else ringRadius(hub.radius, expandedRadius, firstProgress)
+
+    private val mainRing =
+        if (this.menuProgress == 0f) null
         else {
-            val ring = (menuRadius + outerRadius) / 2f
-            fun button(action: Action, degrees: Float) =
-                Target(
-                    action,
-                    board.center + direction(degrees) * ring,
-                    TableMetrics.menuButtonRadius,
-                )
-            when (outer) {
-                Action.DICE ->
-                    Dice.sizes.mapIndexed { index, sides ->
-                        val angle = -90f + index * 360f / Dice.sizes.size
-                        button(Action.ROLL_DIE, angle)
-                            .copy(
-                                angle = (angle + 270f) % 360f,
-                                caption =
-                                    dieResult?.takeIf { it.sides == sides }?.value?.toString()
-                                        ?: "d$sides",
-                                sides = sides,
-                            )
+            val actions = listOf(Action.DICE, Action.RESTART, Action.MENU, Action.PENCIL)
+            DialRing(hub.radius, menuRadius, board.center, actions.size, -90f) { i, at, size ->
+                Target(actions[i], at, size)
+            }
+        }
+    private val outerRing =
+        when {
+            this.outerProgress == 0f || counterMenu != null -> null
+            outer == Action.DICE ->
+                DialRing(menuRadius, outerRadius, board.center, Dice.sizes.size, -90f) { i, at, size
+                    ->
+                    val sides = Dice.sizes[i]
+                    Target(
+                        Action.ROLL_DIE,
+                        at,
+                        size,
+                        angle = (180f + i * 360f / Dice.sizes.size) % 360f,
+                        caption =
+                            dieResult?.takeIf { it.sides == sides }?.value?.toString() ?: "d$sides",
+                        sides = sides,
+                    )
+                }
+            else -> {
+                val confirm =
+                    when (outer) {
+                        Action.DISABLE -> Action.CONFIRM_DISABLE
+                        Action.PENCIL -> Action.EDIT_LAYOUT
+                        else -> Action.CONFIRM
                     }
-                else -> {
-                    val confirm =
-                        when (outer) {
-                            Action.DISABLE -> Action.CONFIRM_DISABLE
-                            Action.PENCIL -> Action.EDIT_LAYOUT
-                            else -> Action.CONFIRM
-                        }
-                    listOf(button(confirm, 0f), button(Action.CANCEL, 180f))
+                DialRing(menuRadius, outerRadius, board.center, 2, 0f) { i, at, size ->
+                    Target(if (i == 0) confirm else Action.CANCEL, at, size)
                 }
             }
         }
+    val menuButtons = mainRing?.buttons.orEmpty()
+    val outerButtons = outerRing?.buttons.orEmpty()
 
     val commanders: Map<Int, CommanderDisplay> =
         if (previous?.game?.players === game.players) previous.commanders
@@ -311,6 +288,18 @@ internal class TableLayout(
                     put(commander.id, CommanderDisplay(owner, commander, index + 1))
                 }
             }
+
+    val counterDial = counterMenu?.let { menu ->
+        CounterDial(
+            menu,
+            game.players.first { it.id == menu.id },
+            board.center,
+            hub.radius,
+            outerRadius,
+            commanders[menu.commander],
+        )
+    }
+    val rings = counterDial?.rings ?: listOfNotNull(mainRing, outerRing)
 
     // Keep a zero for the selected source while dealing damage. This makes the first hit
     // and corrections through zero update only a number, without moving any controls.
@@ -349,6 +338,7 @@ internal class TableLayout(
                         it.ray == i || it.ray == (i + 1) % game.players.size
                     },
                     game.playing,
+                    hub.radius,
                     expandedRadius,
                     fullRadius,
                     rowIds[i],
@@ -362,11 +352,7 @@ internal class TableLayout(
             .controls
             .firstOrNull(menu::selects)
     }
-    val normalSeats = endpoints.map { endpoint ->
-        if (counterMenu != null) endpoint.at(counterInner, counterOuter)
-        else if (setupConfirmation) endpoint.at(this.outerProgress, 0f)
-        else endpoint.at(this.menuProgress, this.outerProgress)
-    }
+    val normalSeats = endpoints.map { it.at(firstProgress, secondProgress) }
     val damageSource = damageCommander?.let { id ->
         normalSeats.firstNotNullOfOrNull { seat ->
             seat.controls.find { it.action == Action.CROWN && it.commander == id }
@@ -393,7 +379,8 @@ internal class TableLayout(
             game.players.firstOrNull { it.id == t.id }?.commanders?.size == Game.MAX_COMMANDERS
 
     fun readOnly(t: Target) =
-        t.action == Action.DAMAGE_TOTAL || (t.action == Action.COMMANDERS && atCommanderLimit(t))
+        (damageSource != null && t.action == Action.DAMAGE_TOTAL) ||
+            (t.action == Action.COMMANDERS && atCommanderLimit(t))
 
     fun interactive(t: Target) =
         !readOnly(t) &&
@@ -430,15 +417,12 @@ internal class TableLayout(
             return seats[index].lifeTarget(point)
         }
         val distance = (point - board.center).length()
-        if (distance <= hub.radius + if (menuProgress > 0f || setupConfirmation) 0f else 5f)
-            return hub
-        if (menuProgress > 0f && distance <= menuRadius) {
-            // The icons share a ring. Their perpendicular bisectors are the painted spokes.
-            return menuButtons.minBy { (point - it.at).length() }
-        }
-        if (distance <= outerRadius && outerButtons.isNotEmpty()) {
-            return outerButtons.minBy { (point - it.at).length() }
-        }
+        if (distance <= hub.radius + if (rings.isEmpty()) 5f else 0f) return hub
+        rings
+            .firstOrNull { distance <= it.outer }
+            ?.let {
+                return it.nearest(point)
+            }
         if (setupConfirmation) return Target(Action.BACKGROUND, point, 0f)
         val index = board.hit(point)
         val seat = seats[index]

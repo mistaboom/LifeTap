@@ -167,11 +167,11 @@ class TableLayoutTest {
         )
         assertEquals((dice - restart).length(), (restart - menu).length(), .01f)
         assertEquals((menu - pencil).length(), (restart - menu).length(), .01f)
-        val rim = center + Pt(99f, 0f)
-        assertEquals(Action.RESTART, table.hit(rim).action)
-        assertEquals(Action.PENCIL, table.hit(center - Pt(99f, 0f)).action)
-        assertEquals(Action.MENU, table.hit(center + Pt(0f, 99f)).action)
-        assertEquals(Action.DICE, table.hit(center - Pt(0f, 99f)).action)
+        val rim = table.menuRadius - 1f
+        assertEquals(Action.RESTART, table.hit(center + Pt(rim, 0f)).action)
+        assertEquals(Action.PENCIL, table.hit(center - Pt(rim, 0f)).action)
+        assertEquals(Action.MENU, table.hit(center + Pt(0f, rim)).action)
+        assertEquals(Action.DICE, table.hit(center - Pt(0f, rim)).action)
         val outside = center + Pt(150f, 0f)
         assertNotEquals(Action.BACKGROUND, table.hit(outside).action)
     }
@@ -210,6 +210,31 @@ class TableLayoutTest {
                 assertTrue(
                     (mid.controls[j].at - (a.controls[j].at + b.controls[j].at) * .5f).length() <
                         .01f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun longSeatStackCanSlideBesideTheSignWhileTheTotalStaysCentered() {
+        val game = pixelTable().start()
+        var table = TableLayout(game, 448f, 997f)
+        for (step in 0..20) {
+            val progress = step / 20f
+            table = TableLayout(game, 448f, 997f, table, menuProgress = progress)
+            val seat = table.seats.last()
+            assertEquals(
+                (table.board.center.x - TableMetrics.menuRadius * progress) / 2f,
+                seat.number.x,
+                .01f,
+            )
+            assertEquals(table.board.center.y, seat.number.y, .01f)
+            val stack = seat.controls.single { it.action == Action.COUNTERS }
+            for (sign in
+                seat.controls.filter { it.action == Action.UP || it.action == Action.DOWN }) {
+                assertTrue(
+                    "Stack crosses a sign at frame $step",
+                    (stack.at - sign.at).length() >= stack.radius + sign.radius,
                 )
             }
         }
@@ -376,10 +401,15 @@ class TableLayoutTest {
                 }
                 val center = table.board.center
                 assertEquals(idle.hub.radius, table.menuRadius)
-                assertEquals(minOf(TableMetrics.menuRadius, width * .28f), table.outerRadius, .01f)
+                assertEquals(
+                    TableMetrics.menuRadius * TableMetrics.dialScale(width, height),
+                    table.outerRadius,
+                    .01f,
+                )
                 assertEquals(Action.HUB, table.hit(center).action)
-                assertEquals(Action.CONFIRM_DISABLE, table.hit(center + Pt(1f, 90f)).action)
-                assertEquals(Action.CANCEL, table.hit(center - Pt(1f, 90f)).action)
+                val rim = Pt(1f, table.outerRadius - 1f)
+                assertEquals(Action.CONFIRM_DISABLE, table.hit(center + rim).action)
+                assertEquals(Action.CANCEL, table.hit(center - rim).action)
                 val back = TableLayout(game, width, height, table)
                 assertEquals(idle.targets, back.targets)
                 assertSame(idle.seats.first(), back.seats.first())

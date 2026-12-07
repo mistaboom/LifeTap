@@ -1,21 +1,26 @@
 package dev.boomgar.lifetap
 
 import dev.boomgar.lifetap.geometry.Pt
-import dev.boomgar.lifetap.geometry.direction
 import dev.boomgar.lifetap.model.CounterCatalog
 import dev.boomgar.lifetap.model.Player
-import kotlin.math.min
 
-/** A null key selects a symbol. An existing key edits that counter in place. */
+/** The recipient owns the editor. A damage flag also identifies the exact source crown. */
 internal data class CounterMenu(
     val id: Int,
     val key: String? = null,
     val name: CounterName? = null,
+    val commander: Int = -1,
 ) {
+    val editing
+        get() = key != null || commander >= 0
+
     fun selects(t: Target) =
         t.id == id &&
-            if (key == null) t.action == Action.COUNTERS
-            else t.action == Action.COUNTER_VALUE && t.key == key
+            when {
+                commander >= 0 -> t.action == Action.DAMAGE_TOTAL && t.commander == commander
+                key != null -> t.action == Action.COUNTER_VALUE && t.key == key
+                else -> t.action == Action.COUNTERS
+            }
 }
 
 internal val counterActions =
@@ -29,60 +34,85 @@ internal val counterActions =
         Action.COUNTER_DOWN,
     )
 
-/** One seat-oriented ring shared by the symbol picker, name entry and quantity controls. */
+/** A single ring adjusts a flag. The symbol and character pickers use two equal bands. */
 internal class CounterDial(
     val menu: CounterMenu,
     val player: Player,
     val center: Pt,
+    val inner: Float,
     val radius: Float,
+    val source: CommanderDisplay?,
 ) {
     val angle = player.rotation.toFloat()
-    val inner =
-        radius *
-            if (menu.key == null) TableMetrics.pickerCenterFraction
-            else TableMetrics.adjustmentCenterFraction
-    val value = player.counters[menu.key] ?: 0
-    private val ring = (inner + radius) / 2f
+    val value =
+        if (source != null) source.commander.damage[player.id] ?: 0
+        else player.counters[menu.key] ?: 0
+    private val split = (inner + radius) / 2f
 
-    private fun button(action: Action, local: Pt, size: Float, key: String = "") =
-        Target(action, center + local.rotate(angle), size, player.id, angle = angle, key = key)
-
-    val wedges: List<Target> = run {
-        val items =
-            when {
-                menu.key != null ->
-                    listOf(Action.COUNTER_UP to menu.key, Action.COUNTER_DOWN to menu.key)
-                menu.name != null -> menu.name.choices.map { Action.COUNTER_CHAR to it }
-                else ->
-                    CounterCatalog.builtIns.map { Action.COUNTER_PICK to it.key } +
-                        (Action.COUNTER_CUSTOM to "")
-            }
-        val size =
-            min((radius - inner) / 2f, ring * kotlin.math.sin(Math.PI / items.size).toFloat())
-        items.mapIndexed { i, (action, key) ->
-            button(action, direction(-90f + i * 360f / items.size) * ring, size, key)
-        }
-    }
-    val middle =
-        if (menu.name == null) {
-            listOf(button(Action.HUB, Pt(0f, 0f), inner))
-        } else {
-            listOf(
-                button(Action.COUNTER_CANCEL, Pt(-inner * .39f, inner * .33f), inner * .32f),
-                button(
-                    Action.COUNTER_SAVE,
-                    Pt(inner * .39f, inner * .33f),
-                    inner * .32f,
-                    menu.name.key,
-                ),
+    private fun ring(
+        from: Float,
+        to: Float,
+        items: List<Pair<Action, String>>,
+        start: Float = -90f,
+    ) =
+        DialRing(from, to, center, items.size, angle + start) { i, at, size ->
+            val (action, key) = items[i]
+            Target(
+                action,
+                at,
+                size,
+                player.id,
+                commander = menu.commander,
+                angle = angle,
+                key = key,
             )
         }
 
+    val rings =
+        when {
+            menu.editing ->
+                listOf(
+                    ring(
+                        inner,
+                        radius,
+                        listOf(
+                            Action.COUNTER_UP to menu.key.orEmpty(),
+                            Action.COUNTER_DOWN to menu.key.orEmpty(),
+                        ),
+                    )
+                )
+            menu.name != null ->
+                listOf(
+                    ring(
+                        inner,
+                        split,
+                        listOf(Action.COUNTER_SAVE to menu.name.key, Action.COUNTER_CANCEL to ""),
+                        0f,
+                    ),
+                    ring(split, radius, menu.name.choices.map { Action.COUNTER_CHAR to it }),
+                )
+            else -> {
+                val symbols = CounterCatalog.builtIns.map { Action.COUNTER_PICK to it.key }
+                listOf(
+                    ring(inner, split, symbols.take(TableMetrics.primarySymbols)),
+                    ring(
+                        split,
+                        radius,
+                        symbols.drop(TableMetrics.primarySymbols) + (Action.COUNTER_CUSTOM to ""),
+                    ),
+                )
+            }
+        }
+
+    val middle =
+        if (menu.name == null) listOf(Target(Action.HUB, center, inner, player.id, angle = angle))
+        else emptyList()
+    val wedges = rings.flatMap { it.buttons }
+
     fun hit(point: Pt): Target {
         val distance = (point - center).length()
-        if (distance > radius) return Target(Action.BACKGROUND, point, 0f)
-        if (distance > inner) return wedges.minBy { (point - it.at).length() }
-        if (menu.name == null) return middle.single()
-        return middle.firstOrNull { it.contains(point) } ?: Target(Action.BACKGROUND, point, 0f)
+        if (distance <= inner) return middle.firstOrNull() ?: Target(Action.BACKGROUND, point, 0f)
+        return rings.firstOrNull { distance <= it.outer }?.nearest(point)
+            ?: Target(Action.BACKGROUND, point, 0f)
     }
 }

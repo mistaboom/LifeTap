@@ -58,6 +58,13 @@ private fun TableLayout.virtualTarget(id: Int): Target? {
     return targets[index]
 }
 
+private fun TableLayout.damageDescription(commander: Int, recipient: Int): String {
+    val from = commanders.getValue(commander)
+    val amount = from.commander.damage[recipient] ?: 0
+    val partner = if (from.owner.commanders.size > 1) " ${from.number}" else ""
+    return "$amount damage from ${game.label(from.owner.id)}, commander$partner"
+}
+
 /** Expose the same seat actions to TalkBack as virtual buttons on the canvas. */
 internal class TableAccessibility(
     host: View,
@@ -104,6 +111,14 @@ internal class TableAccessibility(
         val prefix = if (p == null) "" else game.label(t.id) + ", " + p.life + " life. "
         val dial = layout.counterDial
         val count = p?.counters?.get(t.key) ?: 0
+        val adjustment =
+            when {
+                dial == null || !dial.menu.editing -> ""
+                dial.menu.commander >= 0 ->
+                    layout.damageDescription(dial.menu.commander, dial.menu.id) +
+                        ". Correct damage only. Life stays unchanged"
+                else -> "${dial.menu.key}, ${dial.value}"
+            }
         node.contentDescription =
             prefix +
                 when (t.action) {
@@ -114,8 +129,7 @@ internal class TableAccessibility(
                                 motion.roll?.winner?.let {
                                     game.label(it) + " goes first. Tap to play."
                                 } ?: "Rolling for first player. Tap to reveal."
-                            dial?.menu?.key != null ->
-                                "${dial.menu.key}, ${dial.value}. Finish adjusting counter"
+                            dial?.menu?.editing == true -> "$adjustment. Finish adjusting"
                             dial != null -> "Close counter picker"
                             motion.wheel.outer == Action.DISABLE -> "Cancel commander removal"
                             motion.wheel.outer != null -> "Back to table menu"
@@ -163,10 +177,9 @@ internal class TableAccessibility(
                         if (source != null) "Finish commander damage"
                         else "Commander ${t.caption}. Tap to deal damage. Hold for tax and details."
                     Action.DAMAGE_TOTAL -> {
-                        val from = layout.commanders.getValue(t.commander)
-                        val amount = from.commander.damage[t.id] ?: 0
-                        val partner = if (from.owner.commanders.size > 1) " ${from.number}" else ""
-                        "$amount damage from ${game.label(from.owner.id)}, commander$partner"
+                        val total = layout.damageDescription(t.commander, t.id)
+                        if (source == null) "$total. Correct damage without changing life"
+                        else total
                     }
                     Action.COUNTERS -> "Open counter picker"
                     Action.COUNTER_VALUE -> "${t.key}, $count. Adjust counter"
@@ -176,8 +189,8 @@ internal class TableAccessibility(
                     Action.COUNTER_SAVE ->
                         if (t.key.isBlank()) "Enter a counter name to save" else "Save ${t.key}"
                     Action.COUNTER_CANCEL -> "Cancel counter name"
-                    Action.COUNTER_UP -> "${t.key}, $count. Add one. Hold for ten."
-                    Action.COUNTER_DOWN -> "${t.key}, $count. Subtract one. Hold for ten."
+                    Action.COUNTER_UP -> "$adjustment. Add one. Hold for ten."
+                    Action.COUNTER_DOWN -> "$adjustment. Subtract one. Hold for ten."
                     Action.UP ->
                         if (source == null) "Gain one. Hold for ten."
                         else
@@ -197,7 +210,7 @@ internal class TableAccessibility(
             motion.roll != null ||
                 t.action == Action.ROLL_DIE ||
                 t.action == Action.COUNTER_SAVE ||
-                (t.action == Action.HUB && dial?.menu?.key != null)
+                (t.action == Action.HUB && dial?.menu?.editing == true)
         )
             node.liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         if (

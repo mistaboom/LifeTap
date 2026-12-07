@@ -125,27 +125,14 @@ internal class TablePainter : BoardDrawing() {
             val remaining = 1f - layout.outerProgress
             canvas.fading(remaining * remaining * remaining) {
                 board.ends.forEachIndexed { index, end ->
-                    divider(board.center, end, layout.dividers.filter { it.ray == index })
+                    divider(layout.hub, end, layout.dividers.filter { it.ray == index })
                 }
             }
         }
-        if (layout.counterDial != null) {
-            canvas.fading(1f - layout.outerProgress) {
-                at(layout.hub.at, scale = 1f - layout.outerProgress) {
-                    if (layout.game.playing) {
-                        drawCircle(
-                            0f,
-                            0f,
-                            layout.hub.radius + Style.menuOutlineWidth,
-                            solid(Style.menuOutline),
-                        )
-                        drawCircle(0f, 0f, layout.hub.radius, solid(dark))
-                        menuToggle(0f)
-                    } else startButton(layout.hub.copy(at = Pt(0f, 0f)))
-                }
-            }
-            counters.drawDial(canvas, layout, layout.counterDial)
-        } else if (source == null) canvas.hub(layout)
+        val shade = maxOf(layout.menuProgress, layout.outerProgress)
+        if (shade > 0f) canvas.drawColor(faded(dark, (Dial.boardShade * shade).roundToInt()))
+        if (layout.counterDial != null) counters.drawDial(canvas, layout, layout.counterDial)
+        else if (source == null) canvas.hub(layout)
         else {
             val scale = 1f - progress
             if (scale > 0f)
@@ -287,7 +274,8 @@ internal class TablePainter : BoardDrawing() {
         }
     }
 
-    private fun Canvas.divider(center: Pt, end: Pt, buttons: List<Target>) {
+    private fun Canvas.divider(hub: Target, end: Pt, buttons: List<Target>) {
+        val center = hub.at
         if (buttons.isEmpty()) return
         val a = buttons.first().at
         val b = buttons.last().at
@@ -296,7 +284,7 @@ internal class TablePainter : BoardDrawing() {
         // The grip is on the draggable line, outside either tap target.
         val radius = buttons.first().radius
         val inside = radius - Style.dividerBorder
-        val innerGap = (a - center).length() - TableMetrics.setupHubRadius
+        val innerGap = (a - center).length() - hub.radius
         val outerGap = (end - b).length()
         val grip =
             if (innerGap >= outerGap) a - outward * min(Style.gripOffset, (innerGap + inside) * .5f)
@@ -325,90 +313,30 @@ internal class TablePainter : BoardDrawing() {
 
     private fun Canvas.hub(layout: TableLayout) {
         val hub = layout.hub
-        if (layout.outerProgress > 0f) outerRing(layout)
-        if (!layout.game.playing) {
-            if (layout.outer == Action.DISABLE && layout.outerProgress > 0f) {
-                at(hub.at) {
-                    drawCircle(
-                        0f,
-                        0f,
-                        hub.radius + Style.menuOutlineWidth,
-                        solid(Style.menuOutline),
-                    )
-                    drawCircle(0f, 0f, hub.radius, solid(dark))
-                    scale(Dial.removalScale, Dial.removalScale)
-                    crown(ivory)
-                    drawLine(-12f, -12f, 12f, 12f, stroke(Dial.slashGap, dark))
-                    drawLine(-12f, -12f, 12f, 12f, stroke(Dial.iconStroke, ivory))
-                }
-                fading(1f - layout.outerProgress) { startButton(hub) }
-            } else startButton(hub)
+        if (!layout.game.playing && layout.outerProgress == 0f) {
+            startButton(hub)
             return
         }
-        val progress = layout.menuProgress.coerceIn(0f, 1f)
-        val radius = layout.menuRadius
-        // Delay the outer icons until there is space between them and the close button.
-        val reveal =
-            ((progress - Dial.iconRevealStart) / (1f - Dial.iconRevealStart)).coerceIn(0f, 1f)
-        at(hub.at) {
-            drawCircle(0f, 0f, radius + Style.menuOutlineWidth, solid(Style.menuOutline))
-            drawCircle(0f, 0f, radius, solid(dark))
-            if (reveal > 0f) {
-                val centerRadius = hub.radius * Dial.centerRadiusFraction
-                drawCircle(
-                    0f,
-                    0f,
-                    centerRadius,
-                    solid(faded(ivory, (reveal * Dial.centerFillOpacity).roundToInt())),
-                )
-                spokes(hub.at, layout.menuButtons, centerRadius, radius, reveal)
-            }
-            menuToggle(progress)
-        }
-        if (reveal == 0f) return
-        for (target in layout.menuButtons) {
-            val dim = if (target.action == layout.outer) 0f else layout.outerProgress
-            val opacity = 255f - dim * (255 - Dial.inactiveOpacity)
-            val color = faded(ivory, (opacity * reveal).roundToInt())
-            at(target.at, scale = reveal) {
-                menuIcon(target.action, color)
-            }
-        }
-    }
-
-    /** Paint behind the inner disk. Its edge masks the center of the expanding ring. */
-    private fun Canvas.outerRing(layout: TableLayout) {
-        val r = layout.outerRadius
-        val progress = layout.outerProgress
-        val scale = min(progress, (r - layout.menuRadius) / Dial.ringDesignWidth)
-        if (scale <= 0f) return
-        at(layout.hub.at) {
-            drawCircle(0f, 0f, r + Style.menuOutlineWidth, solid(Style.menuOutline))
-            if (layout.outer == Action.DICE) {
-                drawCircle(0f, 0f, r, solid(Dial.ring))
+        drawRings(layout) { t ->
+            if (t.action == Action.ROLL_DIE) {
+                dieLabel(t.caption, t.sides == layout.dieResult?.sides)
             } else {
-                drawCircle(0f, 0f, r, solid(Dial.cancelFill))
-                drawArc(-r, -r, r, r, -90f, 180f, true, solid(Dial.confirmFill))
-            }
-            spokes(layout.hub.at, layout.outerButtons, layout.menuRadius, r, progress)
-        }
-        for (target in layout.outerButtons) {
-            at(target.at, target.angle, scale) {
-                when (target.action) {
-                    Action.ROLL_DIE ->
-                        dieLabel(target.caption, target.sides == layout.dieResult?.sides)
-                    Action.EDIT_LAYOUT,
-                    Action.CONFIRM_DISABLE,
-                    Action.CONFIRM ->
-                        poly(Dial.confirmInk, Dial.actionStroke, -12f, 0f, -4f, 8f, 12f, -9f)
-                    Action.CANCEL -> {
-                        rotate(45f)
-                        sign(true, 14f, Dial.cancelInk, Dial.actionStroke)
-                    }
-                    else -> Unit
-                }
+                val dim = if (t.action == layout.outer) 0f else layout.outerProgress
+                val opacity = 255f - dim * (255 - Dial.inactiveOpacity)
+                scale(Dial.menuIconScale, Dial.menuIconScale)
+                menuIcon(t.action, faded(ivory, opacity.roundToInt()))
             }
         }
+        at(hub.at, scale = layout.dialScale) {
+            if (layout.game.playing) menuToggle(layout.menuProgress)
+            else {
+                scale(Dial.menuIconScale, Dial.menuIconScale)
+                crown(ivory)
+                drawLine(-12f, -12f, 12f, 12f, stroke(Dial.slashGap, dark))
+                drawLine(-12f, -12f, 12f, 12f, stroke(Dial.iconStroke, ivory))
+            }
+        }
+        if (!layout.game.playing) fading(1f - layout.outerProgress) { startButton(hub) }
     }
 
     private fun Canvas.dieLabel(caption: String, rolled: Boolean) {
@@ -430,6 +358,8 @@ internal class TablePainter : BoardDrawing() {
         at(hub.at) {
             drawCircle(0f, 0f, hub.radius + Style.startOutlineWidth, solid(dark))
             drawCircle(0f, 0f, hub.radius, solid(ivory))
+            val scale = hub.radius / TableMetrics.hubRadius
+            scale(scale, scale)
             path.rewind()
             path.moveTo(-6f, -20f)
             path.lineTo(10f, -10f)
@@ -455,9 +385,9 @@ internal class TablePainter : BoardDrawing() {
                 rotate(45f * progress)
                 sign(
                     true,
-                    9f * progress,
+                    Dial.symbolRadius * progress,
                     faded(ivory, (255f * progress).roundToInt()),
-                    Dial.iconStroke,
+                    Dial.actionStroke,
                 )
             }
         }
