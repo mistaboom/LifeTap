@@ -173,6 +173,38 @@ class TableViewTest {
     }
 
     @Test
+    fun distantTapsAndHoldsFollowTheDealerUntilTheyTapTheirOwnSlice() {
+        game = Game.create(2).update(1) { it.copy(rotation = 90) }.start().dismissOpeningRoll()
+        tap(at(Action.CROWN))
+        settle()
+
+        // Both points are below the recipient's upright total and well outside the pill.
+        // Facing the dealer, left deals damage and right corrects it.
+        val left = Pt(40f, 830f)
+        val right = Pt(372f, 830f)
+        send(MotionEvent.ACTION_DOWN, left)
+        shadowOf(Looper.getMainLooper())
+            .idleFor(ViewConfiguration.getLongPressTimeout() + 10L, TimeUnit.MILLISECONDS)
+        send(MotionEvent.ACTION_UP, left)
+        assertEquals(30, game.players.last().life)
+        assertEquals(mapOf(2 to 10), game.players.first().commanders.single().damage)
+
+        val dealt = game
+        tap(at(Action.COUNTERS, 1))
+        assertNull(panel)
+        assertEquals(dealt, game)
+        tap(right)
+        assertEquals(31, game.players.last().life)
+        assertEquals(mapOf(2 to 9), game.players.first().commanders.single().damage)
+
+        tap(Pt(40f, 80f))
+        settle()
+        tap(right)
+        assertEquals(30, game.players.last().life)
+        assertEquals(mapOf(2 to 9), game.players.first().commanders.single().damage)
+    }
+
+    @Test
     fun setupStopsAtTwoAndReenablesPlusWhenAPartnerIsRemoved() {
         game = Game.create(3)
         tap(at(Action.MORE))

@@ -26,6 +26,7 @@ class CommanderLayoutTest {
                 assertEquals(n - 1, linked.scorePills.count { it != null })
                 val source = requireNotNull(linked.damageSource)
                 assertEquals(listOf(source), linked.targets.filter { it.action == Action.CROWN })
+                assertWholeSliceTaps(linked, source)
                 for ((index, seat) in linked.seats.withIndex()) {
                     assertEquals(owner.rotation.toFloat(), seat.rotation)
                     if (owner.id == game.players[index].id) {
@@ -60,6 +61,27 @@ class CommanderLayoutTest {
                     }
                 }
             }
+        }
+    }
+
+    private fun assertWholeSliceTaps(layout: TableLayout, source: Target) {
+        // Sample the space between controls, including the former hub and hidden crowns.
+        val readouts = layout.targets.filter(layout::readOnly)
+        for (x in 14..434 step 30) for (y in 18..978 step 30) {
+            val point = Pt(x.toFloat(), y.toFloat())
+            val index = layout.board.hit(point)
+            val id = layout.game.players[index].id
+            if (readouts.any { it.id == id && it.contains(point) }) continue
+            val hit = layout.hit(point)
+            if (id == source.id) {
+                assertEquals(source, hit)
+                continue
+            }
+            val signs = layout.seats[index].controls
+            assertTrue(hit in signs)
+            // Either sign is equally close for taps exactly on the split.
+            val nearest = signs.minOf { (point - it.at).length() }
+            assertEquals(nearest, (point - hit.at).length(), .001f)
         }
     }
 

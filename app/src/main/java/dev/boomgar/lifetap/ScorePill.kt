@@ -3,7 +3,7 @@ package dev.boomgar.lifetap
 import dev.boomgar.lifetap.geometry.Pt
 import kotlin.math.*
 
-/** Shared bounds for setup, commander damage and touch input. */
+/** Shared bounds for setup, commander damage and bridge endpoints. */
 internal data class ScorePill(
     val center: Pt,
     val angle: Float,
@@ -26,7 +26,7 @@ internal data class ScorePill(
         val local = ray.rotate(-angle)
         var inside = 0f
         var outside = 1f
-        // Reuse the hit shape so the line ends flush with both straight sides and rounded ends.
+        // Follow the painted outline along both straight sides and rounded ends.
         repeat(16) {
             val t = (inside + outside) / 2f
             if (containsLocal(local.x * t, local.y * t)) inside = t else outside = t

@@ -364,10 +364,8 @@ internal class TableLayout(
     fun seat(id: Int) = seats[game.players.indexOfFirst { it.id == id }]
 
     fun hit(point: Pt): Target {
-        val distance = (point - board.center).length()
         if (damageSource != null) {
             val index = board.hit(point)
-            val seat = seats[index]
             readouts[index]
                 .filter { it.contains(point) }
                 .minByOrNull { (point - it.at).length() }
@@ -375,14 +373,9 @@ internal class TableLayout(
                     return it
                 }
             if (game.players[index].id == damageSource.id) return damageSource
-            // Only the pill and its signs deal damage.
-            if (
-                scorePills[index]?.contains(point) == true ||
-                    seat.controls.any { it.contains(point) }
-            )
-                return seat.lifeTarget(point)
-            return Target(Action.BACKGROUND, point, 0f)
+            return seats[index].lifeTarget(point)
         }
+        val distance = (point - board.center).length()
         if (distance <= hub.radius + if (menuProgress > 0f || setupConfirmation) 0f else 5f)
             return hub
         if (menuProgress > 0f && distance <= menuRadius) {
@@ -420,10 +413,10 @@ internal class TableLayout(
             }
             return Target(Action.BACKGROUND, point, 0f)
         }
-        // The whole slice follows the printed digits, including taps far from the signs.
         return seat.lifeTarget(point)
     }
 
+    // In both play modes the printed number splits the whole slice along its current rotation.
     private fun SeatLayout.lifeTarget(point: Pt): Target {
         val local = (point - number).rotate(-rotation)
         return controls.first { it.action == if (local.y < 0) Action.UP else Action.DOWN }

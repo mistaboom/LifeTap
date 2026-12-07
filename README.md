@@ -18,7 +18,7 @@ Tap above your total to gain one life or below it to lose one. Directions follow
 
 Tap your crown to deal commander damage. The center button shrinks away. The other crowns fade away as a straight line extends from your selected crown to the edge of each receiving life pill. The lines and linked life pills share your highlight color. Life totals and damage numbers turn toward you, and the tap directions follow them.
 
-- Tap the lower half of a linked pill (**−**) to lower life and add one commander damage. Tap the upper half (**+**) to restore life and subtract damage, down to zero damage. Hold either direction for tens.
+- Tap anywhere on the **−** side of a receiving player's slice to deal one commander damage and subtract one life. Tap the **+** side to restore life and remove damage, down to zero damage. The split runs through the rotated life total, just like normal play. Hold either side for tens. Counters and damage circles remain read-only.
 - Tap your crown or your own slice to finish. Android Back also works. Everyone’s original orientation returns.
 - Damage totals sit beside the receiving player’s counters. Each circle matches the crown that dealt the damage. Positive totals stay visible during play. While a crown is selected, its circle also shows zero. Tapping a circle leaves life unchanged.
 - The second partner uses inverted colors on both its crown and its damage circles.
