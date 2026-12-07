@@ -112,7 +112,7 @@ class TableCommandsTest {
             listOf(
                 Action.HUB,
                 Action.DICE,
-                Action.MENU,
+                Action.THEMES,
                 Action.PENCIL,
                 Action.RESTART,
                 Action.ROLL_DIE,

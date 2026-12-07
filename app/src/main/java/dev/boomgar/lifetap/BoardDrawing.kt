@@ -10,7 +10,7 @@ import dev.boomgar.lifetap.model.*
 import kotlin.math.roundToInt
 
 /** Shared canvas primitives and reusable paint objects for the table and its rings. */
-internal abstract class BoardDrawing {
+internal abstract class BoardDrawing(val theme: TableTheme) {
     protected val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val line =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -26,8 +26,6 @@ internal abstract class BoardDrawing {
         }
     protected val bounds = Rect()
     protected val path = Path()
-    protected val dark = Style.dark
-    protected val ivory = Style.ivory
 
     protected fun Canvas.crownLabel(caption: String, color: Int) {
         if (caption.isEmpty()) crown(color)
@@ -46,17 +44,17 @@ internal abstract class BoardDrawing {
                 0f,
                 0f,
                 layout.outerRadius + Style.menuOutlineWidth * scale,
-                solid(Style.menuOutline),
+                solid(theme.menuOutline),
             )
-            drawCircle(0f, 0f, layout.outerRadius, solid(Dial.ring))
-            drawCircle(0f, 0f, layout.hub.radius, solid(dark))
+            drawCircle(0f, 0f, layout.outerRadius, solid(theme.ring))
+            drawCircle(0f, 0f, layout.hub.radius, solid(theme.base))
             for (ring in layout.rings) {
                 if (ring.scale <= 0f) continue
                 val opacity = (ring.scale / scale).coerceIn(0f, 1f)
                 val separator =
                     stroke(
                         Dial.separatorWidth * scale,
-                        faded(ivory, (opacity * Dial.separatorOpacity).roundToInt()),
+                        faded(theme.ink, (opacity * Dial.separatorOpacity).roundToInt()),
                     )
                 drawCircle(0f, 0f, ring.inner, separator)
                 val inset = Dial.separatorInset * ring.scale
@@ -80,12 +78,12 @@ internal abstract class BoardDrawing {
                     Action.EDIT_LAYOUT,
                     Action.COUNTER_SAVE -> {
                         val color =
-                            if (layout.interactive(t)) Dial.confirmInk
-                            else faded(Dial.confirmInk, Dial.inactiveOpacity)
+                            if (layout.interactive(t)) theme.confirmInk
+                            else faded(theme.confirmInk, Dial.inactiveOpacity)
                         poly(color, Dial.actionStroke, -12f, 0f, -4f, 8f, 12f, -9f)
                     }
                     Action.CANCEL,
-                    Action.COUNTER_CANCEL -> closeMark(Dial.cancelInk)
+                    Action.COUNTER_CANCEL -> closeMark(theme.cancelInk)
                     else -> icon(t)
                 }
             }

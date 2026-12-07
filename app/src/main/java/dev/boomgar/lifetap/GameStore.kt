@@ -7,6 +7,11 @@ import dev.boomgar.lifetap.model.Game
 
 /** Single local save slot. The board and its editors never need to know where it lives. */
 internal class GameStore(private val preferences: SharedPreferences) {
+    // Save appearance separately so changing the palette never rewrites the active game.
+    fun loadTheme(): TableTheme = LifeTapTheme.byId(preferences.getString("theme", null))
+
+    fun saveTheme(theme: TableTheme) = preferences.edit { putString("theme", theme.id) }
+
     fun load(): Game? {
         val saved = preferences.getString("game", null) ?: return null
         return try {

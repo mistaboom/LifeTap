@@ -12,14 +12,15 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
     private var animator: ValueAnimator? = null
     private var depth = 0f
     private var destination = 0f
-    private val singleRing
-        get() = outer == Action.DISABLE || counterMenu != null
+    // Setup and counter actions open directly, without a table menu to return to.
+    var standalone = false
+        private set
 
     val progress
-        get() = if (singleRing) 0f else depth.coerceAtMost(1f)
+        get() = if (standalone) 0f else depth.coerceAtMost(1f)
 
     val outerProgress
-        get() = if (singleRing) depth else (depth - 1f).coerceAtLeast(0f)
+        get() = if (standalone) depth else (depth - 1f).coerceAtLeast(0f)
 
     val open
         get() = destination > 0f
@@ -35,8 +36,7 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
 
     fun counters(menu: CounterMenu) {
         counterMenu = menu
-        outer = Action.COUNTERS
-        animateTo(1f)
+        openDirectly(Action.COUNTERS)
     }
 
     fun name(draft: CounterName?) {
@@ -53,10 +53,9 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
             Action.HUB,
             Action.BACKGROUND -> true
             in counterActions -> counterMenu != null && open && depth == 1f
-            Action.MENU -> false
-            Action.DICE,
-            Action.RESTART,
-            Action.PENCIL -> open && (outer == null || action == outer && destination == 2f)
+            in TableLayout.branches ->
+                open && (outer == null || action == outer && destination == 2f)
+            Action.PICK_THEME -> expanded(Action.THEMES)
             Action.CONFIRM -> expanded(Action.RESTART)
             Action.CONFIRM_DISABLE -> expanded(Action.DISABLE)
             Action.EDIT_LAYOUT -> expanded(Action.PENCIL)
@@ -70,8 +69,13 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
     private fun expanded(action: Action) =
         outer == action && open && depth == destination && outerProgress == 1f
 
-    fun confirmDisable() {
-        outer = Action.DISABLE
+    fun confirmDisable() = openDirectly(Action.DISABLE)
+
+    fun setupThemes() = openDirectly(Action.THEMES)
+
+    private fun openDirectly(action: Action) {
+        standalone = true
+        outer = action
         animateTo(1f)
     }
 
@@ -111,8 +115,9 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
 
     private fun frame(value: Float) {
         depth = value
-        val base = if (singleRing) 0f else 1f
+        val base = if (standalone) 0f else 1f
         if (depth <= base && destination <= base) {
+            standalone = false
             counterMenu = null
             outer = null
             dieResult = null

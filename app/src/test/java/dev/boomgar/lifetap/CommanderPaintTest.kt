@@ -60,7 +60,7 @@ class CommanderPaintTest {
         val game = Game.create(2).start().dismissOpeningRoll()
         val owner = game.players.first()
         val source = owner.commanders.single().id
-        val ink = owner.tint.ink
+        val ink = LifeTapTheme.default.tint(owner).ink
         val radius = 50f
         val radii = FloatArray(8) { radius }
         val before = render(layout(game), radii)
@@ -102,8 +102,14 @@ class CommanderPaintTest {
         for (fraction in listOf(.5f, .7f, .9f)) {
             val divider = center + ray * fraction
             val point = divider + normal * Damage.sectionInset
-            assertEquals(owner.tint.ink, image.getPixel(point.x.toInt(), point.y.toInt()))
-            assertNotEquals(owner.tint.ink, image.getPixel(divider.x.toInt(), divider.y.toInt()))
+            assertEquals(
+                LifeTapTheme.default.tint(owner).ink,
+                image.getPixel(point.x.toInt(), point.y.toInt()),
+            )
+            assertNotEquals(
+                LifeTapTheme.default.tint(owner).ink,
+                image.getPixel(divider.x.toInt(), divider.y.toInt()),
+            )
         }
         image.recycle()
     }
@@ -115,7 +121,7 @@ class CommanderPaintTest {
         val table = layout(game, owner.commanders.single().id)
         val image = render(table)
         val source = requireNotNull(table.damageSource)
-        val color = owner.tint.ink
+        val color = LifeTapTheme.default.tint(owner).ink
         assertEquals(3, table.scorePills.filterNotNull().size)
         for ((index, pill) in table.scorePills.withIndex()) {
             if (pill == null) continue
@@ -156,7 +162,7 @@ class CommanderPaintTest {
         val fading = normal.targets.filter { it.action == Action.CROWN && it.commander != source }
         assertEquals(2, fading.size)
         for (crown in fading) {
-            val ink = game.players.first { it.id == crown.id }.tint.ink
+            val ink = LifeTapTheme.default.tint(game.players.first { it.id == crown.id }).ink
             // Both unselected crowns are filled with their owner's light color.
             // Their average brightness falls as the darker board shows through.
             fun brightness(image: Bitmap): Double {
@@ -223,8 +229,11 @@ class CommanderPaintTest {
             assertEquals(expected, flags.map { it.id }.toSet())
             for (flag in flags) {
                 val fill = image.colors(flag.iconCenter, flag.radius * .8f).maxBy { it.value }.key
-                assertEquals(owner.tint.ink, fill)
-                assertTrue(owner.tint.ink in image.colors(flag.numberCenter, flag.radius * .7f))
+                assertEquals(LifeTapTheme.default.tint(owner).ink, fill)
+                assertTrue(
+                    LifeTapTheme.default.tint(owner).ink in
+                        image.colors(flag.numberCenter, flag.radius * .7f)
+                )
             }
             image.recycle()
         }
@@ -247,8 +256,8 @@ class CommanderPaintTest {
             val fills = badges.mapValues { (_, badge) ->
                 image.colors(badge.iconCenter, badge.radius * .8f).maxBy { it.value }.key
             }
-            assertEquals(owner.tint.ink, fills[first.id])
-            assertEquals(LifeTapTheme.Board.dark, fills[second.id])
+            assertEquals(LifeTapTheme.default.tint(owner).ink, fills[first.id])
+            assertEquals(LifeTapTheme.default.base, fills[second.id])
             if (source == null) {
                 for (crown in
                     table.normalSeats.first().controls.filter { it.action == Action.CROWN }) {

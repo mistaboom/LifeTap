@@ -23,7 +23,8 @@ internal fun CommanderEditor(
     show: (Panel) -> Unit,
 ) {
     val c = p.commanders.first { it.id == commanderId }
-    Heading("${game.label(p.id)}  /  ${commanderLabel(p, c.id)}")
+    val theme = LocalTableTheme.current
+    Heading("${theme.label(game, p.id)}  /  ${commanderLabel(p, c.id)}")
     Note("Command zone casts   ·   Next tax +${c.tax}")
     Stepper(c.casts, "casts") { change(game.setCasts(c.id, it)) }
     Heading("Combat damage")
@@ -33,7 +34,7 @@ internal fun CommanderEditor(
             Box(Modifier.weight(1f)) {
                 SeatButton(
                     target,
-                    "${game.label(target.id)}    ${c.damage[target.id] ?: 0}",
+                    "${theme.label(game, target.id)}    ${c.damage[target.id] ?: 0}",
                 ) {
                     show(Panel.Damage(c.id, target.id))
                 }
@@ -54,8 +55,11 @@ internal fun DamageEditor(game: Game, panel: Panel.Damage, finish: (Game) -> Uni
     val p = game.players.first { owner -> owner.commanders.any { it.id == panel.commander } }
     val c = p.commanders.first { it.id == panel.commander }
     val previous = c.damage[panel.target] ?: 0
+    val theme = LocalTableTheme.current
     Heading(if (panel.correction) "Correct total" else "Combat damage")
-    Note("${game.label(p.id)}  /  ${commanderLabel(p, c.id)}  →  ${game.label(panel.target)}")
+    Note(
+        "${theme.label(game, p.id)}  /  ${commanderLabel(p, c.id)}  →  ${theme.label(game, panel.target)}"
+    )
     var entry by rememberSaveable {
         mutableStateOf(if (panel.correction) previous.toString() else "")
     }

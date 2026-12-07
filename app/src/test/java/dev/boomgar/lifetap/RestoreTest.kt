@@ -41,6 +41,51 @@ class RestoreTest {
     }
 
     @Test
+    fun comparingThemesKeepsTheRingOpenAndRestoresOnlyTheLastChoiceAlongsideTheSameGame() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("table", Context.MODE_PRIVATE)
+        val game =
+            Game.create(3)
+                .start()
+                .dismissOpeningRoll()
+                .adjustLife(1, -7)
+                .adjustCounter(2, "Poison", 3)
+        val store = GameStore(prefs)
+        store.save(game)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val clock = shadowOf(Looper.getMainLooper())
+        clock.idle()
+        val view = requireNotNull(table(controller.get().window.decorView))
+        val density = view.resources.displayMetrics.density
+        val picker =
+            TableLayout(
+                game,
+                view.width / density,
+                view.height / density,
+                menuProgress = 1f,
+                outer = Action.THEMES,
+                outerProgress = 1f,
+            )
+        tap(view, picker.hub.at)
+        clock.idleFor(400, TimeUnit.MILLISECONDS)
+        tap(view, picker.menuButtons.single { it.action == Action.THEMES }.at)
+        clock.idleFor(400, TimeUnit.MILLISECONDS)
+        for (id in listOf("paper", "blackout")) {
+            tap(view, picker.outerButtons.single { it.key == id }.at)
+            clock.idleFor(400, TimeUnit.MILLISECONDS)
+            assertEquals(id, view.theme.id)
+            assertEquals(id, store.loadTheme().id)
+            assertEquals(game, store.load())
+        }
+        controller.recreate()
+        clock.idle()
+        val restored = requireNotNull(table(controller.get().window.decorView))
+        assertEquals("blackout", restored.theme.id)
+        assertEquals(game, store.load())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun startSavesTheOutcomeBeforeRevealAndBackClosesTheWheel() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("table", Context.MODE_PRIVATE)

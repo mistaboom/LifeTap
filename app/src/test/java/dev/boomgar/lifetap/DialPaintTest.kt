@@ -2,7 +2,6 @@ package dev.boomgar.lifetap
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import dev.boomgar.lifetap.LifeTapTheme.Dial
 import dev.boomgar.lifetap.model.Game
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
@@ -51,16 +50,16 @@ class DialPaintTest {
                 val ink =
                     when (button.action) {
                         Action.CANCEL,
-                        Action.COUNTER_CANCEL -> Dial.cancelInk
-                        else -> Dial.confirmInk
+                        Action.COUNTER_CANCEL -> layout.theme.cancelInk
+                        else -> layout.theme.confirmInk
                     }
                 val x = button.at.x.roundToInt()
                 val y = button.at.y.roundToInt()
                 val pixels = IntArray(41 * 41)
                 bitmap.getPixels(pixels, 0, 41, x - 20, y - 20, 41, 41)
                 assertTrue("Missing symbol for ${button.action}", ink in pixels)
-                assertEquals(Dial.ring, bitmap.getPixel(x, y + 20))
-                assertEquals(Dial.ring, bitmap.getPixel(x, y - 20))
+                assertEquals(layout.theme.ring, bitmap.getPixel(x, y + 20))
+                assertEquals(layout.theme.ring, bitmap.getPixel(x, y - 20))
             }
         }
         bitmap.recycle()

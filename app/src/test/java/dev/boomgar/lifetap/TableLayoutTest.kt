@@ -156,7 +156,7 @@ class TableLayoutTest {
         val table = TableLayout(game.start(), 448f, 997f, menuProgress = 1f)
         val center = table.board.center
         assertEquals(
-            listOf(Action.DICE, Action.RESTART, Action.MENU, Action.PENCIL),
+            listOf(Action.DICE, Action.RESTART, Action.THEMES, Action.PENCIL),
             table.menuButtons.map { it.action },
         )
         assertEquals(table.menuButtons + table.hub, table.targets)
@@ -170,7 +170,7 @@ class TableLayoutTest {
         val rim = table.menuRadius - 1f
         assertEquals(Action.RESTART, table.hit(center + Pt(rim, 0f)).action)
         assertEquals(Action.PENCIL, table.hit(center - Pt(rim, 0f)).action)
-        assertEquals(Action.MENU, table.hit(center + Pt(0f, rim)).action)
+        assertEquals(Action.THEMES, table.hit(center + Pt(0f, rim)).action)
         assertEquals(Action.DICE, table.hit(center - Pt(0f, rim)).action)
         val outside = center + Pt(150f, 0f)
         assertNotEquals(Action.BACKGROUND, table.hit(outside).action)
@@ -287,11 +287,40 @@ class TableLayoutTest {
                 448f,
                 997f,
                 menuProgress = 1f,
-                outer = Action.MENU,
+                outer = null,
                 outerProgress = 1f,
             )
         assertEquals(inactive.menuRadius, inactive.outerRadius)
         assertTrue(inactive.outerButtons.isEmpty())
+    }
+
+    @Test
+    fun themeSamplesFaceOutwardAndClearSeatControlsInBothModes() {
+        for (setup in (2..6).map { Game.create(it) } + pixelTable()) {
+            for (game in listOf(setup, setup.start().dismissOpeningRoll())) {
+                val picker =
+                    TableLayout(
+                        game,
+                        448f,
+                        997f,
+                        menuProgress = if (game.playing) 1f else 0f,
+                        outer = Action.THEMES,
+                        outerProgress = 1f,
+                    )
+                assertEquals(LifeTapTheme.themes.map { it.id }, picker.outerButtons.map { it.key })
+                for (button in picker.outerButtons) {
+                    val radial = button.at - picker.hub.at
+                    val up = Pt(0f, -1f).rotate(button.angle)
+                    assertEquals(-radial.length(), radial.dot(up), .01f)
+                    assertEquals(button, picker.hit(button.at + up * (button.radius - 1f)))
+                    assertEquals(button, picker.hit(button.at - up * (button.radius - 1f)))
+                }
+                for (seat in picker.seats) for (control in seat.controls) {
+                    val gap = (control.at - picker.hub.at).length() - picker.outerRadius
+                    assertTrue("Theme ring overlaps $control", gap >= control.radius - .1f)
+                }
+            }
+        }
     }
 
     @Test

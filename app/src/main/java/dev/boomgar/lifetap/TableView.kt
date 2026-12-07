@@ -30,6 +30,15 @@ internal class TableView(
     private val damage = motion.damage
     private val commands = TableCommands(current, change, show, ::tick, ::showDelta)
     private val accessibility = TableAccessibility(this, density, ::scene, motion, ::activate)
+    var onThemeChange: (TableTheme) -> Unit = {}
+    var theme: TableTheme = LifeTapTheme.default
+        set(value) {
+            if (field == value) return
+            field = value
+            accessibility.invalidateRoot()
+            invalidate()
+        }
+
     private val back =
         object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
@@ -69,6 +78,7 @@ internal class TableView(
         val game = current()
         return cached?.takeIf {
             it.game == game &&
+                it.theme == theme &&
                 it.menuProgress == wheel.progress &&
                 it.outer == wheel.outer &&
                 it.outerProgress == wheel.outerProgress &&
@@ -89,6 +99,7 @@ internal class TableView(
                     damage.commander,
                     damage.progress,
                     wheel.counterMenu,
+                    theme,
                 )
                 .also { cached = it }
     }
@@ -197,9 +208,12 @@ internal class TableView(
                 commands.activate(t, held)
                 if (t.action !in counterSteps || scene().counterDial?.value == 0) wheel.close()
             }
-            t.action == Action.HUB &&
-                (wheel.outer == Action.DISABLE || wheel.counterMenu != null) -> wheel.close()
+            t.action == Action.HUB && wheel.standalone -> wheel.close()
             t.action == Action.HUB && current().playing -> wheel.toggle()
+            t.action == Action.HUB && held -> {
+                wheel.setupThemes()
+                tick()
+            }
             commands.needsDisableConfirmation(t) -> wheel.confirmDisable()
             t.action == Action.CONFIRM_DISABLE -> {
                 commands.activate(t)
@@ -210,8 +224,15 @@ internal class TableView(
                 if (dial == null || (t.at - dial.center).length() > dial.radius) wheel.close()
             }
             t.action == Action.CANCEL -> wheel.back()
-            t.action == Action.DICE || t.action == Action.RESTART || t.action == Action.PENCIL ->
-                wheel.select(t.action)
+            t.action in TableLayout.branches -> wheel.select(t.action)
+            t.action == Action.PICK_THEME -> {
+                val selected = LifeTapTheme.themes.first { it.id == t.key }
+                if (selected != theme) {
+                    theme = selected
+                    onThemeChange(selected)
+                    tick()
+                }
+            }
             t.action == Action.ROLL_DIE -> {
                 wheel.roll(t.sides)
                 tick()
@@ -243,7 +264,7 @@ internal class TableView(
             return
         val press = Press(point, layout, t)
         presses[id] = press
-        if (t.action in repeatable || (t.action == Action.CROWN && !damage.active)) {
+        if (layout.canHold(t)) {
             val task =
                 object : Runnable {
                     override fun run() {

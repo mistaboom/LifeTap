@@ -40,7 +40,7 @@ internal fun SeatButton(p: Player, label: String, click: () -> Unit) {
     Button(
         onClick = click,
         modifier = Modifier.fillMaxWidth(),
-        colors = LifeTapTheme.Dialog.seatButtonColors(p.tint),
+        colors = LifeTapTheme.Dialog.seatButtonColors(LocalTableTheme.current.tint(p)),
     ) {
         Text(label)
     }

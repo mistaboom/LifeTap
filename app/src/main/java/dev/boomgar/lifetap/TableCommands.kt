@@ -33,7 +33,8 @@ internal class TableCommands(
             Action.RESTART,
             Action.ROLL_DIE,
             Action.CANCEL,
-            Action.MENU -> Unit
+            Action.THEMES,
+            Action.PICK_THEME -> Unit
             Action.UP,
             Action.DOWN -> {
                 val amount = if (held) 10 else 1

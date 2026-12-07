@@ -10,10 +10,10 @@ import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.Player
 
 /** Both kinds of total share one silhouette. A partner reverses the crown disk. */
-internal class CounterPainter : BoardDrawing() {
-    fun drawStack(canvas: Canvas, ink: Int) =
+internal class CounterPainter(theme: TableTheme) : BoardDrawing(theme) {
+    fun drawStack(canvas: Canvas, ink: Int, surface: Int = theme.pill) =
         with(canvas) {
-            drawCircle(0f, 0f, Pill.radius, solid(Pill.fill))
+            drawCircle(0f, 0f, Pill.radius, solid(surface))
             poly(ink, Board.iconStroke, 0f, -10f, 11f, -4.6f, 0f, 1f, -11f, -4.6f, 0f, -10f)
             for (y in listOf(0f, 4.7f)) poly(ink, Board.iconStroke, -11f, y, 0f, y + 5.5f, 11f, y)
         }
@@ -21,14 +21,14 @@ internal class CounterPainter : BoardDrawing() {
     fun drawFlag(canvas: Canvas, layout: TableLayout, player: Player, t: Target) {
         val damage =
             if (t.action == Action.DAMAGE_TOTAL) layout.commanders.getValue(t.commander) else null
-        val accent = (damage?.owner ?: player).tint.ink
-        val mark = Damage.mark(accent, damage?.number ?: 1)
+        val accent = theme.tint(damage?.owner ?: player).ink
+        val mark = Damage.mark(theme.base, accent, damage?.number ?: 1)
         val r = t.radius
         val x = t.extension
         val selected = layout.counterMenu?.selects(t) == true
         val collapse = if (selected) layout.outerProgress else 0f
         canvas.at(t.at, t.angle) {
-            drawRoundRect(-x - r, -r, x + r - 2 * x * collapse, r, r, r, solid(Counter.flagFill))
+            drawRoundRect(-x - r, -r, x + r - 2 * x * collapse, r, r, r, solid(theme.flagFill))
             drawCircle(-x, 0f, r, solid(mark.fill))
             val border = r * Counter.borderFraction
             mark.border?.let { drawCircle(-x, 0f, r - border / 2f, stroke(border, it)) }
@@ -50,14 +50,13 @@ internal class CounterPainter : BoardDrawing() {
     fun drawDial(canvas: Canvas, layout: TableLayout, dial: CounterDial) =
         with(canvas) {
             val progress = layout.outerProgress
-            val ink = (dial.source?.owner ?: dial.player).tint.ink
+            val ink = theme.tint(dial.source?.owner ?: dial.player).ink
             val selected = layout.seat(dial.player.id).controls.firstOrNull(dial.menu::selects)
             if (selected != null) {
                 if (dial.menu.editing) drawFlag(this, layout, dial.player, selected)
                 else
                     at(selected.at, selected.angle, selected.radius / TableMetrics.controlRadius) {
-                        drawCircle(0f, 0f, Pill.radius, solid(ink))
-                        drawStack(this, dark)
+                        drawStack(this, theme.base, ink)
                     }
             }
             drawRings(layout) { t ->
@@ -119,7 +118,7 @@ internal class CounterPainter : BoardDrawing() {
                         // Leave the shared hub divider intact as the number lands.
                         val inset = Dial.separatorWidth * layout.dialScale * progress
                         if (progress < 1f && radius > inset)
-                            drawCircle(0f, 0f, radius - inset, solid(Counter.flagFill))
+                            drawCircle(0f, 0f, radius - inset, solid(theme.base))
                         quantity(dial.value, 0f, radius, ink)
                     }
                 }

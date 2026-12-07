@@ -15,7 +15,8 @@ private val wheelActions =
         Action.HUB,
         Action.RESTART,
         Action.DICE,
-        Action.MENU,
+        Action.THEMES,
+        Action.PICK_THEME,
         Action.PENCIL,
         Action.ROLL_DIE,
         Action.CONFIRM,
@@ -37,6 +38,7 @@ internal fun Target.virtualId(index: Int): Int =
                 else index
             8192 + action.ordinal * 256 + item
         }
+        action == Action.PICK_THEME -> 1024 + action.ordinal * 128 + index
         action in wheelActions -> 1024 + action.ordinal * 128 + sides
         else -> index
     }
@@ -62,7 +64,7 @@ private fun TableLayout.damageDescription(commander: Int, recipient: Int): Strin
     val from = commanders.getValue(commander)
     val amount = from.commander.damage[recipient] ?: 0
     val partner = if (from.owner.commanders.size > 1) " ${from.number}" else ""
-    return "$amount damage from ${game.label(from.owner.id)}, commander$partner"
+    return "$amount damage from ${theme.label(game, from.owner.id)}, commander$partner"
 }
 
 /** Expose the same seat actions to TalkBack as virtual buttons on the canvas. */
@@ -108,7 +110,8 @@ internal class TableAccessibility(
         val source = layout.damageSource
         val damage = layout.commanders[source?.commander]?.commander?.damage?.get(t.id) ?: 0
         val p = game.players.find { it.id == t.id }
-        val prefix = if (p == null) "" else game.label(t.id) + ", " + p.life + " life. "
+        val prefix =
+            if (p == null) "" else layout.theme.label(game, t.id) + ", " + p.life + " life. "
         val dial = layout.counterDial
         val count = p?.counters?.get(t.key) ?: 0
         val adjustment =
@@ -127,20 +130,28 @@ internal class TableAccessibility(
                         when {
                             motion.roll != null ->
                                 motion.roll?.winner?.let {
-                                    game.label(it) + " goes first. Tap to play."
+                                    layout.theme.label(game, it) + " goes first. Tap to play."
                                 } ?: "Rolling for first player. Tap to reveal."
                             dial?.menu?.editing == true -> "$adjustment. Finish adjusting"
                             dial != null -> "Close counter picker"
+                            motion.wheel.outer == Action.THEMES && !game.playing ->
+                                "Close theme picker"
                             motion.wheel.outer == Action.DISABLE -> "Cancel commander removal"
                             motion.wheel.outer != null -> "Back to table menu"
                             motion.wheel.open -> "Close table menu"
                             game.playing -> "Open table menu"
-                            else -> "Start game"
+                            else -> "Start game. Hold to choose a theme"
                         }
                     Action.DISABLE -> "Remove all commanders"
                     Action.CONFIRM_DISABLE -> "Confirm removal of all commanders, damage and tax"
                     Action.DICE -> "Dice"
-                    Action.MENU -> "Menu, coming soon"
+                    Action.THEMES -> "Choose theme. Current theme, ${layout.theme.name}"
+                    Action.PICK_THEME -> {
+                        val sample = LifeTapTheme.byId(t.key)
+                        sample.name +
+                            " theme. Seat colors in order, " +
+                            sample.palette.joinToString { it.label }
+                    }
                     Action.PENCIL -> "Edit layout"
                     Action.RESTART -> "Restart game"
                     Action.CONFIRM -> "Confirm restart. Reset the game and roll for first player"
@@ -155,7 +166,8 @@ internal class TableAccessibility(
                                 "D${t.sides}, rolled $it. Tap to roll again"
                             } ?: "Roll D${t.sides}"
                     Action.ADD -> "Add a player"
-                    Action.REMOVE -> "Remove last player, " + game.label(game.players.last().id)
+                    Action.REMOVE ->
+                        "Remove last player, " + layout.theme.label(game, game.players.last().id)
                     Action.DIVIDER -> "Divider"
                     Action.PRESET_UP -> "Next starting life for everyone"
                     Action.PRESET_DOWN -> "Previous starting life for everyone"
@@ -203,7 +215,10 @@ internal class TableAccessibility(
         val readOnly = layout.readOnly(t)
         node.className = if (readOnly) "android.widget.TextView" else "android.widget.Button"
         node.isEnabled = motion.wheel.enabled(t.action) && (readOnly || layout.interactive(t))
-        node.isSelected = t.action == motion.wheel.outer || t == source
+        node.isSelected =
+            t.action == motion.wheel.outer ||
+                t == source ||
+                (t.action == Action.PICK_THEME && t.key == layout.theme.id)
         node.isClickable = node.isEnabled && !readOnly
         if (node.isClickable) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
         if (
@@ -213,13 +228,7 @@ internal class TableAccessibility(
                 (t.action == Action.HUB && dial?.menu?.editing == true)
         )
             node.liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        if (
-            t.action == Action.UP ||
-                t.action == Action.DOWN ||
-                t.action == Action.COUNTER_UP ||
-                t.action == Action.COUNTER_DOWN ||
-                (t.action == Action.CROWN && source == null)
-        ) {
+        if (layout.canHold(t)) {
             node.isLongClickable = node.isClickable
             if (node.isLongClickable) node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
         }
@@ -247,6 +256,7 @@ internal class TableAccessibility(
             return false
         if (!layout.visible(t) || !motion.wheel.enabled(t.action) || !layout.interactive(t))
             return false
+        if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK && !layout.canHold(t)) return false
         activate(t, action == AccessibilityNodeInfo.ACTION_LONG_CLICK)
         sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
         return true

@@ -658,13 +658,45 @@ class TableViewTest {
     }
 
     @Test
+    fun holdingStartPreviewsThemesWithoutStartingAndExposesEachChoiceToTalkBack() {
+        val initial = game
+        val closed = layout()
+        val picker = TableLayout(game, 412f, 916f, outer = Action.THEMES, outerProgress = 1f)
+        fun node(table: TableLayout, target: Target) =
+            requireNotNull(
+                view.accessibilityNodeProvider.createAccessibilityNodeInfo(
+                    target.virtualId(table.targets.indexOf(target))
+                )
+            )
+        assertTrue(node(closed, closed.hub).isLongClickable)
+        hold(closed.hub.at)
+        settle()
+        for (sample in LifeTapTheme.themes) {
+            val target = picker.outerButtons.single { it.key == sample.id }
+            assertEquals(target, picker.hit(target.at))
+            assertTrue(node(picker, target).contentDescription.contains(sample.name))
+            tap(target.at)
+            view.sync(game, false)
+            settle()
+            assertEquals(sample, view.theme)
+            assertEquals(initial, game)
+            assertEquals(listOf(target), picker.outerButtons.filter { node(picker, it).isSelected })
+            assertNull(panel)
+        }
+        tap(picker.hub.at)
+        settle()
+        assertEquals(initial, game)
+        tap(closed.hub.at)
+        assertTrue(game.showOpeningRoll)
+    }
+
+    @Test
     fun diceOnlyShowTheLastResultUntilTheRingCloses() {
         game = pixelTable().start().dismissOpeningRoll()
         val initial = game
         val ring = wheel(Action.DICE)
         tap(ring.hub.at)
         settle()
-        choose(Action.MENU) // reserved
         choose(Action.DICE)
         fun description(t: Target): String {
             val id = t.virtualId(ring.targets.indexOf(t))

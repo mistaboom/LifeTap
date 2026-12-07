@@ -2,6 +2,7 @@ package dev.boomgar.lifetap
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.boomgar.lifetap.model.Game
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -9,6 +10,28 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class GameStoreTest {
+    @Test
+    fun themeSurvivesReopeningWithoutTouchingTheGame() {
+        val preferences =
+            ApplicationProvider.getApplicationContext<Context>()
+                .getSharedPreferences("appearance", Context.MODE_PRIVATE)
+        val store = GameStore(preferences)
+        val game = Game.create(4).start().dismissOpeningRoll().adjustLife(1, -7)
+        store.save(game)
+        assertEquals(LifeTapTheme.default, store.loadTheme())
+        val selected = LifeTapTheme.themes.first { it != LifeTapTheme.default }
+        store.saveTheme(selected)
+        val reopened = GameStore(preferences)
+        assertEquals(selected.id, preferences.getString("theme", null))
+        assertEquals(selected, reopened.loadTheme())
+        assertEquals(game.encode(), preferences.getString("game", null))
+        assertEquals(game, reopened.load())
+        reopened.save(game.edit())
+        assertEquals(selected, reopened.loadTheme())
+        preferences.edit().putString("theme", "retired").commit()
+        assertEquals(LifeTapTheme.default, reopened.loadTheme())
+    }
+
     @Test
     fun oversizedSaveIsArchivedBeforeTheActiveTableIsReplaced() {
         val preferences =

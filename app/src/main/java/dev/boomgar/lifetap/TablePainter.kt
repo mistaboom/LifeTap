@@ -16,8 +16,27 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Draws in the same dp coordinate space used for hit testing in [TableLayout]. */
-internal class TablePainter : BoardDrawing() {
-    private val counters = CounterPainter()
+internal class TablePainter {
+    private var last: TableRenderer? = null
+
+    fun draw(
+        canvas: Canvas,
+        layout: TableLayout,
+        deltas: Map<Int, Int>,
+        roll: RollFrame? = null,
+        cornerRadii: FloatArray? = null,
+    ) {
+        val renderer =
+            last?.takeIf { it.theme == layout.theme }
+                ?: TableRenderer(layout.theme).also { last = it }
+        renderer.draw(canvas, layout, deltas, roll, cornerRadii)
+    }
+}
+
+/** Reuse paints and contours between frames without keeping a global mutable theme. */
+private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
+    private val counters = CounterPainter(theme)
+    private val themes = ThemePainter(theme)
     private val sections = SeatContours()
     private val damageOutlines = SeatContours(Damage.sectionInset)
 
@@ -34,16 +53,20 @@ internal class TablePainter : BoardDrawing() {
         val source = layout.damageSource
         val progress = layout.damageProgress
         val highlight = source?.let {
-            val accent = layout.commanders.getValue(it.commander).owner.tint.ink
+            val accent = theme.tint(layout.commanders.getValue(it.commander).owner).ink
             faded(accent, (255f * progress).roundToInt())
         }
 
         // Paint connections above the dividers but below every control and number.
-        canvas.drawColor(dark)
+        canvas.drawColor(theme.base)
         players.forEachIndexed { i, p ->
             val path = slices[i]
             val sector = board.sectors[i]
-            val tint = p.tint
+            val tint = theme.tint(p)
+            if (tint.light == tint.dark) {
+                canvas.drawPath(path, solid(tint.light))
+                return@forEachIndexed
+            }
             val reach = sector.polygon.maxOf { (it - sector.center).length() }
             fill.color = Color.WHITE
             fill.shader =
@@ -72,23 +95,24 @@ internal class TablePainter : BoardDrawing() {
         }
         layout.seats.forEachIndexed { i, seat ->
             val p = players[i]
-            val tint = p.tint
+            val tint = theme.tint(p)
             val path = slices[i]
             canvas.withClip(path) {
                 if (roll != null) {
                     val first = roll.winner == p.id
                     if (first) {
-                        canvas.drawColor(Roll.winnerWash)
-                        canvas.drawPath(path, stroke(Roll.winnerStroke, ivory))
+                        canvas.drawColor(theme.winnerWash)
+                        canvas.drawPath(path, stroke(Roll.winnerStroke, theme.ink))
                     }
                     canvas.rollValue(seat, roll.values[p.id], first, tint.ink)
                     if (roll.winner != null && !first) canvas.drawColor(Roll.otherShade)
                     return@withClip
                 }
                 val receiving = source != null && p.id != source.id
-                val scoreInk = if (receiving && progress >= Damage.switchInkAt) dark else tint.ink
+                val scoreInk =
+                    if (receiving && progress >= Damage.switchInkAt) theme.base else tint.ink
                 layout.scorePills[i]?.let {
-                    canvas.drawPath(it.path(), solid(highlight ?: Pill.fill))
+                    canvas.drawPath(it.path(), solid(highlight ?: theme.pill))
                 }
                 canvas.at(seat.number, seat.rotation) {
                     val scale = seat.size / TableMetrics.scoreSize
@@ -129,8 +153,11 @@ internal class TablePainter : BoardDrawing() {
                 }
             }
         }
-        val shade = maxOf(layout.menuProgress, layout.outerProgress)
-        if (shade > 0f) canvas.drawColor(faded(dark, (Dial.boardShade * shade).roundToInt()))
+        // Show the actual board colors while comparing palettes.
+        val shade =
+            if (layout.outer == Action.THEMES) layout.menuProgress * (1f - layout.outerProgress)
+            else maxOf(layout.menuProgress, layout.outerProgress)
+        if (shade > 0f) canvas.drawColor(faded(theme.base, (Dial.boardShade * shade).roundToInt()))
         if (layout.counterDial != null) counters.drawDial(canvas, layout, layout.counterDial)
         else if (source == null) canvas.hub(layout)
         else {
@@ -150,19 +177,19 @@ internal class TablePainter : BoardDrawing() {
                 layout.board.center.y,
                 end.x,
                 end.y,
-                stroke(Style.dividerStroke, dark),
+                stroke(Style.dividerStroke, theme.divider),
             )
         }
     }
 
     private fun Canvas.commanderMark(display: CommanderDisplay, target: Target, selected: Float) {
-        val accent = display.owner.tint.ink
-        val mark = Damage.mark(accent, display.number)
+        val accent = theme.tint(display.owner).ink
+        val mark = Damage.mark(theme.base, accent, display.number)
         val r = Pill.radius
         if (selected > 0f) {
             val outside = r + (Damage.selectedGap + Damage.selectedStroke) * selected
             drawCircle(0f, 0f, outside, solid(accent))
-            drawCircle(0f, 0f, outside - Damage.selectedStroke * selected, solid(dark))
+            drawCircle(0f, 0f, outside - Damage.selectedStroke * selected, solid(theme.base))
         }
         drawCircle(0f, 0f, r, solid(mark.fill))
         mark.border?.let { drawCircle(0f, 0f, r - Damage.outline / 2f, stroke(Damage.outline, it)) }
@@ -179,7 +206,7 @@ internal class TablePainter : BoardDrawing() {
             halfHeight,
             corner,
             corner,
-            solid(Pill.fill),
+            solid(theme.pill),
         )
     }
 
@@ -199,10 +226,10 @@ internal class TablePainter : BoardDrawing() {
         seat: SeatLayout,
         player: Player,
         delta: Int,
-        scoreInk: Int = player.tint.ink,
+        scoreInk: Int = theme.tint(player).ink,
     ) {
         val playing = layout.game.playing
-        val ink = player.tint.ink
+        val ink = theme.tint(player).ink
         if (!playing) {
             val crown = seat.controls.firstOrNull { it.action == Action.COMMANDERS }
             if (crown != null) {
@@ -291,22 +318,30 @@ internal class TablePainter : BoardDrawing() {
             else b + outward * min(Style.gripOffset, (outerGap + inside) * .5f)
         at(grip, axis.angle()) {
             val r = Style.gripRadius
-            drawRoundRect(-Style.gripHalfLength, -r, Style.gripHalfLength, r, r, r, solid(dark))
-            for (x in listOf(-5f, 0f, 5f)) drawCircle(x, 0f, 1.25f, solid(Style.gripDots))
+            drawRoundRect(
+                -Style.gripHalfLength,
+                -r,
+                Style.gripHalfLength,
+                r,
+                r,
+                r,
+                solid(theme.base),
+            )
+            for (x in listOf(-5f, 0f, 5f)) drawCircle(x, 0f, 1.25f, solid(theme.gripDots))
         }
         if (a == b) {
-            drawCircle(a.x, a.y, radius, solid(Style.dividerOutline))
-            drawCircle(a.x, a.y, inside, solid(dark))
+            drawCircle(a.x, a.y, radius, solid(theme.dividerOutline))
+            drawCircle(a.x, a.y, inside, solid(theme.base))
         } else {
-            drawLine(a.x, a.y, b.x, b.y, stroke(2f * radius, Style.dividerOutline))
-            drawLine(a.x, a.y, b.x, b.y, stroke(2f * inside, dark))
+            drawLine(a.x, a.y, b.x, b.y, stroke(2f * radius, theme.dividerOutline))
+            drawLine(a.x, a.y, b.x, b.y, stroke(2f * inside, theme.base))
             at((a + b) * .5f, axis.angle()) {
-                drawLine(0f, -7f, 0f, 7f, stroke(Style.dividerBorder, Style.dividerSeparator))
+                drawLine(0f, -7f, 0f, 7f, stroke(Style.dividerBorder, theme.dividerSeparator))
             }
         }
         buttons.forEach { t ->
             at(t.at) {
-                sign(t.action == Action.ADD, Style.dividerSignRadius, ivory, Style.iconStroke)
+                sign(t.action == Action.ADD, Style.dividerSignRadius, theme.ink, Style.iconStroke)
             }
         }
     }
@@ -318,22 +353,27 @@ internal class TablePainter : BoardDrawing() {
             return
         }
         drawRings(layout) { t ->
-            if (t.action == Action.ROLL_DIE) {
+            if (t.action == Action.PICK_THEME) {
+                themes.sample(this, LifeTapTheme.byId(t.key))
+            } else if (t.action == Action.ROLL_DIE) {
                 dieLabel(t.caption, t.sides == layout.dieResult?.sides)
             } else {
                 val dim = if (t.action == layout.outer) 0f else layout.outerProgress
                 val opacity = 255f - dim * (255 - Dial.inactiveOpacity)
                 scale(Dial.menuIconScale, Dial.menuIconScale)
-                menuIcon(t.action, faded(ivory, opacity.roundToInt()))
+                menuIcon(t.action, faded(theme.ink, opacity.roundToInt()))
             }
         }
         at(hub.at, scale = layout.dialScale) {
             if (layout.game.playing) menuToggle(layout.menuProgress)
-            else {
+            else if (layout.outer == Action.THEMES) {
+                themes.previewSeats(this, layout.game.startingLife, layout.outerProgress)
+                closeMark(theme.ink)
+            } else {
                 scale(Dial.menuIconScale, Dial.menuIconScale)
-                crown(ivory)
-                drawLine(-12f, -12f, 12f, 12f, stroke(Dial.slashGap, dark))
-                drawLine(-12f, -12f, 12f, 12f, stroke(Dial.iconStroke, ivory))
+                crown(theme.ink)
+                drawLine(-12f, -12f, 12f, 12f, stroke(Dial.slashGap, theme.base))
+                drawLine(-12f, -12f, 12f, 12f, stroke(Dial.iconStroke, theme.ink))
             }
         }
         if (!layout.game.playing) fading(1f - layout.outerProgress) { startButton(hub) }
@@ -342,22 +382,22 @@ internal class TablePainter : BoardDrawing() {
     private fun Canvas.dieLabel(caption: String, rolled: Boolean) {
         val w = Dial.resultHalfWidth
         val h = Dial.resultHalfHeight
-        if (rolled) drawRoundRect(-w, -h, w, h, h, h, solid(Dial.resultFill))
+        if (rolled) drawRoundRect(-w, -h, w, h, h, h, solid(theme.resultFill))
         label(
             caption,
             0f,
             0f,
             if (rolled) Type.dieResult else Type.die,
             2 * w - 8f,
-            if (rolled) dark else ivory,
+            if (rolled) theme.base else theme.ink,
             markOrientation = rolled,
         )
     }
 
     private fun Canvas.startButton(hub: Target) =
         at(hub.at) {
-            drawCircle(0f, 0f, hub.radius + Style.startOutlineWidth, solid(dark))
-            drawCircle(0f, 0f, hub.radius, solid(ivory))
+            drawCircle(0f, 0f, hub.radius + Style.startOutlineWidth, solid(theme.base))
+            drawCircle(0f, 0f, hub.radius, solid(theme.ink))
             val scale = hub.radius / TableMetrics.hubRadius
             scale(scale, scale)
             path.rewind()
@@ -365,14 +405,14 @@ internal class TablePainter : BoardDrawing() {
             path.lineTo(10f, -10f)
             path.lineTo(-6f, 0f)
             path.close()
-            drawPath(path, solid(dark))
-            drawPath(path, stroke(1.6f, dark))
-            label("Start", 0f, 13f, Type.start, 55f, dark)
+            drawPath(path, solid(theme.base))
+            drawPath(path, stroke(1.6f, theme.base))
+            label("Start", 0f, 13f, Type.start, 55f, theme.base)
         }
 
     private fun Canvas.menuToggle(progress: Float) {
         if (progress < 1f) {
-            val dots = solid(faded(ivory, ((1f - progress) * 255f).roundToInt()))
+            val dots = solid(faded(theme.ink, ((1f - progress) * 255f).roundToInt()))
             for (i in -1..1) drawCircle(
                 i * Dial.dotSpacing * (1f - progress),
                 0f,
@@ -386,7 +426,7 @@ internal class TablePainter : BoardDrawing() {
                 sign(
                     true,
                     Dial.symbolRadius * progress,
-                    faded(ivory, (255f * progress).roundToInt()),
+                    faded(theme.ink, (255f * progress).roundToInt()),
                     Dial.actionStroke,
                 )
             }
@@ -437,22 +477,14 @@ internal class TablePainter : BoardDrawing() {
                 )
                 drawLine(2f, -7f, 7f, -2f, line)
             }
-            Action.MENU -> {
-                for (y in -7..7 step 7) drawLine(
-                    -11f,
-                    y.toFloat(),
-                    11f,
-                    y.toFloat(),
-                    stroke(Dial.iconStroke, color),
-                )
-            }
+            Action.THEMES -> themes.brush(this, color)
             else -> Unit
         }
     }
 
     private fun Canvas.rollValue(seat: SeatLayout, value: Int?, first: Boolean, ink: Int) {
         at(seat.number, seat.rotation, seat.size / TableMetrics.scoreSize) {
-            val color = if (first) ivory else ink
+            val color = if (first) theme.ink else ink
             at(Pt(0f, -TableMetrics.signOffset)) { twentySidedDie(color) }
             label(
                 value?.toString() ?: "–",
@@ -466,8 +498,8 @@ internal class TablePainter : BoardDrawing() {
                 val w = Roll.badgeHalfWidth
                 val h = Roll.badgeHalfHeight
                 at(Pt(0f, TableMetrics.signOffset)) {
-                    drawRoundRect(-w, -h, w, h, h, h, solid(ivory))
-                    label("FIRST", 0f, 0f, Type.first, 2f * w - h, dark)
+                    drawRoundRect(-w, -h, w, h, h, h, solid(theme.ink))
+                    label("FIRST", 0f, 0f, Type.first, 2f * w - h, theme.base)
                 }
             }
         }

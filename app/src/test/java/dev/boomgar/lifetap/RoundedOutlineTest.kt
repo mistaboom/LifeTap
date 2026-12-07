@@ -98,7 +98,7 @@ class RoundedOutlineTest {
     @Test
     fun twentyFiveStaysUnmarkedFromSetupThroughPlay() {
         val setup = Game.create(2, startingLife = 25)
-        val ink = setup.players.last().tint.ink
+        val ink = LifeTapTheme.default.tint(setup.players.last()).ink
         assertEquals(1, bands(TableLayout(setup, 448f, 997f), null, ink))
         assertEquals(
             1,
@@ -110,11 +110,11 @@ class RoundedOutlineTest {
     fun sixStaysUnmarkedForLifeAndOpeningRolls() {
         val playing = Game.create(2, startingLife = 6).copy(playing = true)
         val layout = TableLayout(playing, 448f, 997f)
-        val ink = playing.players.last().tint.ink
+        val ink = LifeTapTheme.default.tint(playing.players.last()).ink
         val values = mapOf(1 to 3, 2 to 6)
         assertEquals(1, bands(layout, null, ink))
         assertEquals(1, bands(layout, RollFrame(values, null), ink))
-        assertEquals(1, bands(layout, RollFrame(values, 2), LifeTapTheme.Board.ivory))
+        assertEquals(1, bands(layout, RollFrame(values, 2), LifeTapTheme.default.ink))
     }
 
     @Test
@@ -126,7 +126,13 @@ class RoundedOutlineTest {
         val number = damage.at + Pt(damage.extension, 0f).rotate(damage.angle)
         assertEquals(
             1,
-            bands(layout, null, playing.players.first().tint.ink, number, damage.radius * 1.12f),
+            bands(
+                layout,
+                null,
+                LifeTapTheme.default.tint(playing.players.first()).ink,
+                number,
+                damage.radius * 1.12f,
+            ),
         )
     }
 
@@ -145,7 +151,13 @@ class RoundedOutlineTest {
                     dieResult = DieResult(10, value),
                 )
             val die = layout.outerButtons.single { it.sides == 10 }
-            return bands(layout, null, LifeTapTheme.Board.dark, die.at, LifeTapTheme.Text.dieResult)
+            return bands(
+                layout,
+                null,
+                LifeTapTheme.default.base,
+                die.at,
+                LifeTapTheme.Text.dieResult,
+            )
         }
         assertEquals(2, resultBands(6))
         assertEquals(1, resultBands(4))
@@ -154,7 +166,7 @@ class RoundedOutlineTest {
     @Test
     fun winningSeatFollowsBothPixelCornersAndTheStraightEdgeBetweenThem() {
         val image = render(FloatArray(8) { radius })
-        val color = LifeTapTheme.Board.ivory
+        val color = LifeTapTheme.default.ink
         assertEquals(Color.TRANSPARENT, image.getPixel(0, 0))
         image.assertArc(radius, radius, radius, 180, color)
         image.assertArc(radius, table.board.height - radius, radius, 90, color)
@@ -175,7 +187,7 @@ class RoundedOutlineTest {
             radius,
             radius,
             270,
-            LifeTapTheme.Board.ivory,
+            LifeTapTheme.default.ink,
         )
         topImage.recycle()
         val bottomImage = render(radii, winner = 2)
@@ -184,7 +196,7 @@ class RoundedOutlineTest {
             table.board.height - bottom,
             bottom,
             0,
-            LifeTapTheme.Board.ivory,
+            LifeTapTheme.default.ink,
         )
         bottomImage.recycle()
     }
@@ -192,7 +204,7 @@ class RoundedOutlineTest {
     @Test
     fun squareDisplaysRetainTheOriginalOutline() {
         val image = render(null)
-        assertEquals(LifeTapTheme.Board.ivory, image.pixel(2f, 2f))
+        assertEquals(LifeTapTheme.default.ink, image.pixel(2f, 2f))
         image.recycle()
     }
 }

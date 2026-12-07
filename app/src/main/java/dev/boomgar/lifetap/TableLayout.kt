@@ -21,7 +21,8 @@ internal enum class Action {
     ROLL_DIE,
     EDIT_LAYOUT,
     PENCIL,
-    MENU,
+    THEMES,
+    PICK_THEME,
     ADD,
     REMOVE,
     DIVIDER,
@@ -199,6 +200,7 @@ internal class TableLayout(
     val damageCommander: Int? = null,
     val damageProgress: Float = 0f,
     val counterMenu: CounterMenu? = null,
+    val theme: TableTheme = LifeTapTheme.default,
 ) {
     val menuProgress = if (game.playing) menuProgress.coerceIn(0f, 1f) else 0f
     val board: Board =
@@ -215,12 +217,13 @@ internal class TableLayout(
     private val expandedRadius = TableMetrics.menuRadius * dialScale
     private val fullRadius = TableMetrics.outerMenuRadius * dialScale
     private val setupConfirmation = !game.playing && outer == Action.DISABLE
+    private val setupThemes = !game.playing && outer == Action.THEMES
     val outerProgress =
         if (
             counterMenu != null ||
                 setupConfirmation ||
-                (this.menuProgress == 1f &&
-                    outer in listOf(Action.DICE, Action.RESTART, Action.PENCIL))
+                setupThemes ||
+                (this.menuProgress == 1f && outer in branches)
         )
             outerProgress.coerceIn(0f, 1f)
         else 0f
@@ -230,12 +233,18 @@ internal class TableLayout(
     private val depth =
         when {
             counterMenu != null -> this.outerProgress * if (counterMenu.editing) 1f else 2f
+            setupThemes -> this.outerProgress * 2f
             setupConfirmation -> this.outerProgress
             else -> this.menuProgress + this.outerProgress
         }
     private val firstProgress = depth.coerceAtMost(1f)
     private val secondProgress = (depth - 1f).coerceAtLeast(0f)
-    val menuRadius = ringRadius(hub.radius, expandedRadius, this.menuProgress)
+    val menuRadius =
+        ringRadius(
+            hub.radius,
+            expandedRadius,
+            if (setupThemes) this.outerProgress else this.menuProgress,
+        )
     val outerRadius =
         if (secondProgress > 0f) ringRadius(expandedRadius, fullRadius, secondProgress)
         else ringRadius(hub.radius, expandedRadius, firstProgress)
@@ -243,23 +252,39 @@ internal class TableLayout(
     private val mainRing =
         if (this.menuProgress == 0f) null
         else {
-            val actions = listOf(Action.DICE, Action.RESTART, Action.MENU, Action.PENCIL)
-            DialRing(hub.radius, menuRadius, board.center, actions.size, -90f) { i, at, size ->
-                Target(actions[i], at, size)
+            DialRing(hub.radius, menuRadius, board.center, branches.size, -90f) { i, at, size ->
+                Target(branches[i], at, size)
             }
         }
+
+    private fun outwardRing(count: Int, button: (Int, Pt, Float, Float) -> Target) =
+        DialRing(menuRadius, outerRadius, board.center, count, -90f) { i, at, size ->
+            button(i, at, size, (180f + i * 360f / count) % 360f)
+        }
+
     private val outerRing =
         when {
             this.outerProgress == 0f || counterMenu != null -> null
+            outer == Action.THEMES ->
+                outwardRing(LifeTapTheme.themes.size) { i, at, size, angle ->
+                    val sample = LifeTapTheme.themes[i]
+                    Target(
+                        Action.PICK_THEME,
+                        at,
+                        size,
+                        angle = angle,
+                        key = sample.id,
+                        caption = sample.name,
+                    )
+                }
             outer == Action.DICE ->
-                DialRing(menuRadius, outerRadius, board.center, Dice.sizes.size, -90f) { i, at, size
-                    ->
+                outwardRing(Dice.sizes.size) { i, at, size, angle ->
                     val sides = Dice.sizes[i]
                     Target(
                         Action.ROLL_DIE,
                         at,
                         size,
-                        angle = (180f + i * 360f / Dice.sizes.size) % 360f,
+                        angle = angle,
                         caption =
                             dieResult?.takeIf { it.sides == sides }?.value?.toString() ?: "d$sides",
                         sides = sides,
@@ -371,7 +396,8 @@ internal class TableLayout(
     val targets =
         if (counterDial != null) counterDial.middle + counterDial.wedges
         else if (damageSource != null) seats.flatMap { it.controls }
-        else if (this.menuProgress == 1f || setupConfirmation) menuButtons + outerButtons + hub
+        else if (this.menuProgress == 1f || setupConfirmation || setupThemes)
+            menuButtons + outerButtons + hub
         else seats.flatMap { it.controls } + dividers + hub
 
     fun atCommanderLimit(t: Target) =
@@ -407,6 +433,17 @@ internal class TableLayout(
 
     fun seat(id: Int) = seats[game.players.indexOfFirst { it.id == id }]
 
+    fun canHold(t: Target) =
+        when (t.action) {
+            Action.HUB -> !game.playing && outer == null && counterMenu == null
+            Action.CROWN -> damageSource == null
+            Action.UP,
+            Action.DOWN,
+            Action.COUNTER_UP,
+            Action.COUNTER_DOWN -> true
+            else -> false
+        }
+
     fun hit(point: Pt): Target {
         counterDial?.let {
             return it.hit(point)
@@ -418,12 +455,13 @@ internal class TableLayout(
         }
         val distance = (point - board.center).length()
         if (distance <= hub.radius + if (rings.isEmpty()) 5f else 0f) return hub
+        if (setupThemes && distance <= menuRadius) return hub
         rings
             .firstOrNull { distance <= it.outer }
             ?.let {
                 return it.nearest(point)
             }
-        if (setupConfirmation) return Target(Action.BACKGROUND, point, 0f)
+        if (setupConfirmation || setupThemes) return Target(Action.BACKGROUND, point, 0f)
         val index = board.hit(point)
         val seat = seats[index]
         if (!game.playing) {
@@ -458,5 +496,9 @@ internal class TableLayout(
     private fun SeatLayout.lifeTarget(point: Pt): Target {
         val local = (point - number).rotate(-rotation)
         return controls.first { it.action == if (local.y < 0) Action.UP else Action.DOWN }
+    }
+
+    companion object {
+        val branches = listOf(Action.DICE, Action.RESTART, Action.THEMES, Action.PENCIL)
     }
 }

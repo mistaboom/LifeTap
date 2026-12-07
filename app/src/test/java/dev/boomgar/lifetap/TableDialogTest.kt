@@ -1,6 +1,5 @@
 package dev.boomgar.lifetap
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -18,16 +17,32 @@ class TableDialogTest {
     @get:Rule val ui = createComposeRule()
     private var game by mutableStateOf(Game.create())
     private var panel by mutableStateOf<Panel?>(null)
+    private var theme by mutableStateOf(LifeTapTheme.default)
 
     private fun open(initial: Panel) {
         panel = initial
         ui.setContent {
-            MaterialTheme {
+            LifeTapTheme(theme) {
                 panel?.let { route ->
                     key(route) { TableDialog(route, game, { game = it }, { panel = it }) }
                 }
             }
         }
+    }
+
+    @Test
+    fun commanderEditorsUseTheCurrentSeatLabels() {
+        val owner = game.players.first()
+        val target = game.players.last()
+        val source = owner.commanders.single().id
+        open(Panel.CommanderInfo(owner.id, source))
+        for (palette in LifeTapTheme.themes) {
+            ui.runOnIdle { theme = palette }
+            ui.onNodeWithText(palette.label(game, owner.id) + "  /  Commander").assertExists()
+            ui.onNodeWithText(palette.label(game, target.id) + "    0").assertExists()
+        }
+        ui.runOnIdle { panel = Panel.Damage(source, target.id) }
+        ui.onNodeWithText(theme.label(game, target.id), substring = true).assertExists()
     }
 
     @Test

@@ -41,9 +41,24 @@ Tap the center button to expand the radial menu. The center stays the same size 
 - **Dice** offers d2, d4, d6, d8, d10, d12, d20 and d100. Tap a die to replace its label with the result. Tap again to reroll. Only the last die shows a result. Rolling another die restores the previous label. Closing the ring clears the result. Only the central dice ring underlines results that can be misread upside down. All player-facing numbers stay unmarked.
 - **Restart** resets life, counters, commander damage and tax, then rolls for first player again.
 - **Pencil** discards game progress and returns to the configured layout, starting life, partners and starting counters. Start rolls again, even with the same seats. Older saves lack the original counter configuration, so editing those games keeps their current counter types at zero.
-- **Menu** is reserved for future settings.
+- **Paintbrush** opens the theme picker. You can also hold **Start** during setup to choose a theme before the first roll.
 
 Restart and Pencil both ask for confirmation on the outer ring. Tap the green check to proceed or the red × to cancel.
+
+## Themes
+
+Each sample shows all six seats in joining order. The background of each swatch is the seat color and the dot is the number color. During setup, the inner ring also shows the starting life total in all six colors.
+
+Tap any sample to apply it immediately. The picker stays open so you can compare themes on your table. A check marks the current choice. Tap outside to finish. LifeTap remembers the theme separately from the game, so changing it keeps every total, counter, and seat in place.
+
+| Theme | Appearance |
+| --- | --- |
+| Arcade | The default. Cobalt and tangerine lead a saturated six-color set. |
+| Blackout | Pure black seat backgrounds with bright, distinct numbers and visible dividers. Designed to keep most OLED pixels off. |
+| Sorbet | Pastel backgrounds with dark lettering. |
+| Tide | Deep ocean colors with cool highlights. |
+| Ember | Warm reds, honey, and earth tones. |
+| Paper | Light, subtly tinted backgrounds with dark colored ink. |
 
 ## Build
 
@@ -61,7 +76,7 @@ On a filesystem without executable permissions, use `bash gradlew` in place of `
 - `model` contains immutable game state, transitions, and serialization.
 - `geometry` handles radial partitions, snapping, and fitting rotated controls into a slice.
 - `SeatPlacement` arranges each seat. `TableLayout` shares the resulting positions across drawing, touch handling, and accessibility.
-- `LifeTapTheme` defines the table palette, typography, dialog styles, and control surfaces. A table with N seats uses the first N palette entries in order. Change `LifeTapTheme.Pill.darkness` to darken or lighten the shared pills. `TableMetrics` holds dimensions shared by the renderer and the Android-independent layout code.
+- `LifeTapTheme` shares the theme catalog, typography and control styles. `TableTheme.kt` defines each palette, surfaces and pill tint. A table with N seats uses the first N palette entries in order. Keep theme IDs stable for saved preferences. `ThemePainter` draws the samples, and `ThemeMaterial` applies the same colors to the Compose editors. `TableMetrics` holds dimensions shared by the renderer and the Android-independent layout code.
 - `TableCommands` maps taps, holds, and drags to game updates or editor requests. It runs without an Android device.
 - `TableView` handles Android pointers, timing, and haptics. `TablePainter` renders the board.
 - `DamageRow` fits counter and commander flags around the fixed seat controls.

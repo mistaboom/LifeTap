@@ -2,20 +2,9 @@ package dev.boomgar.lifetap
 
 import android.graphics.Typeface
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.toColorInt
-import kotlin.math.roundToInt
-
-data class Tint(val label: String, val light: Int, val dark: Int, val ink: Int)
-
-private fun tint(label: String, light: String, dark: String, ink: String) =
-    Tint(label, light.toColorInt(), dark.toColorInt(), ink.toColorInt())
 
 /**
  * Shared styling for the table canvas and Material dialogs. [TableMetrics] holds the matching
@@ -23,43 +12,14 @@ private fun tint(label: String, light: String, dark: String, ink: String) =
  * stay in the painter in local icon coordinates.
  */
 internal object LifeTapTheme {
-    val palette =
-        listOf(
-            tint("Jade", "#11665E", "#093333", "#A1F8DA"),
-            tint("Coral", "#984336", "#492128", "#FFC5A5"),
-            tint("Violet", "#634A90", "#2C244D", "#E1CAFF"),
-            tint("Blue", "#235D90", "#122E50", "#ACDFFF"),
-            tint("Gold", "#815D1B", "#3F3018", "#FFE294"),
-            tint("Rose", "#8C395E", "#462036", "#FFBFD9"),
-        )
+    val themes = tableThemes
+    val default = themes.first()
 
-    private val colors =
-        darkColorScheme(
-            primary = Color(palette.first().ink),
-            onPrimary = Color(0xFF073C33),
-            primaryContainer = Color(0xFF155448),
-            onPrimaryContainer = Color(palette.first().ink),
-            secondary = Color(0xFFB9CCC7),
-            secondaryContainer = Color(0xFF34383E),
-            onSecondaryContainer = Color(0xFFF6F5F1),
-            surface = Color(0xFF191C20),
-            onSurface = Color(0xFFF7F5EE),
-            onSurfaceVariant = Color(0xFFC2C6CE),
-            surfaceContainerHigh = Color(0xFF22262B),
-            outline = Color(0xFF81898E),
-        )
-    private val typography = Typography()
-    private val shapes = Shapes()
+    fun byId(id: String?) = themes.firstOrNull { it.id == id } ?: default
 
     @Composable
-    operator fun invoke(content: @Composable () -> Unit) {
-        MaterialTheme(
-            colorScheme = colors,
-            typography = typography,
-            shapes = shapes,
-            content = content,
-        )
-    }
+    operator fun invoke(theme: TableTheme = default, content: @Composable () -> Unit) =
+        ThemeMaterial(theme, content)
 
     object Dialog {
         val maxWidth = 440.dp
@@ -102,18 +62,22 @@ internal object LifeTapTheme {
         const val iconStroke = 2.2f
         const val dotRadius = 2.35f
         const val dotSpacing = 9f
-        val ring = 0xff22262b.toInt()
-        val confirmInk = 0xff74e99e.toInt()
-        val cancelInk = 0xffff8585.toInt()
-        val resultFill = 0xffa1f8da.toInt()
         const val resultHalfWidth = 28f
         const val resultHalfHeight = 19f
         const val actionStroke = 3f
         const val slashGap = 5.5f
     }
 
+    object Samples {
+        const val width = 84f
+        const val height = 20f
+        const val dot = 3.25f
+        const val nameSize = 14f
+        const val corner = 5f
+        const val selectionWidth = 1.6f
+    }
+
     object Counter {
-        val flagFill = Board.dark
         const val valueSize = 1.12f
         const val valueWidth = 1.46f
         const val borderFraction = .10f
@@ -135,16 +99,14 @@ internal object LifeTapTheme {
         /** A crown and every total it deals share one treatment, even on another seat's color. */
         data class Mark(val fill: Int, val ink: Int, val border: Int?)
 
-        fun mark(source: Int, number: Int): Mark =
-            if (number % 2 == 0) Mark(Board.dark, source, source)
-            else Mark(source, Board.dark, null)
+        fun mark(base: Int, source: Int, number: Int): Mark =
+            if (number % 2 == 0) Mark(base, source, source) else Mark(source, base, null)
     }
 
     object Roll {
         const val frames = 9
         const val firstFrameMs = 55L
         const val slowdownMs = 12L
-        const val winnerWash = 0x26ffffff
         const val winnerStroke = 9f
         const val otherShade = 0x55000000
         const val badgeHalfWidth = 47f
@@ -153,18 +115,12 @@ internal object LifeTapTheme {
     }
 
     object Board {
-        val dark = 0xff15181d.toInt()
-        val ivory = 0xfff7f5ee.toInt()
         const val gradientReach = 1.24f
         const val dividerStroke = 2.5f
         const val dividerBorder = 1f
         const val gripOffset = 48f
         const val gripHalfLength = 13f
         const val gripRadius = 4f
-        const val dividerOutline = 0x55ffffff
-        const val dividerSeparator = 0x40ffffff
-        val gripDots = 0xcaffffff.toInt()
-        const val menuOutline = 0x65ffffff
         const val menuOutlineWidth = 1.3f
         const val startOutlineWidth = 5f
         const val signOpacity = 188
@@ -179,9 +135,6 @@ internal object LifeTapTheme {
 
     /** A single translucent surface connects each set of related controls. */
     object Pill {
-        /** 0 leaves the seat unchanged. 1 makes the controls' background opaque black. */
-        const val darkness = .20f
-        val fill = (darkness.coerceIn(0f, 1f) * 255f).roundToInt() shl 24
         const val inset = TableMetrics.pillInset
         const val radius = TableMetrics.controlRadius - inset
         const val scorePadding = 10f

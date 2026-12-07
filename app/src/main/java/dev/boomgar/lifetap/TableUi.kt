@@ -1,15 +1,5 @@
 package dev.boomgar.lifetap
 
-import dev.boomgar.lifetap.model.*
-
-val Player.tint
-    get() = LifeTapTheme.palette.let { it[color.mod(it.size)] }
-
-fun Game.label(id: Int): String {
-    val index = players.indexOfFirst { it.id == id }
-    return players[index].tint.label + " · " + (index + 1)
-}
-
 sealed interface Panel {
     data class CommanderInfo(val id: Int, val commander: Int) : Panel
 
