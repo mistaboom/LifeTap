@@ -7,7 +7,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.boomgar.lifetap.dialog.*
@@ -27,20 +26,20 @@ fun TableDialog(panel: Panel, game: Game, change: (Game) -> Unit, show: (Panel?)
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(0.90f),
+            modifier =
+                Modifier.widthIn(max = LifeTapTheme.Dialog.maxWidth)
+                    .fillMaxWidth(LifeTapTheme.Dialog.widthFraction),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.verticalScroll(rememberScrollState()).padding(LifeTapTheme.Dialog.padding),
+                verticalArrangement = Arrangement.spacedBy(LifeTapTheme.Dialog.rowGap),
             ) {
                 when (panel) {
                     Panel.Menu -> TableMenu(game, ::finish, show)
                     Panel.Rematch -> Rematch(game, ::finish)
                     Panel.Help -> TableHelp()
-                    is Panel.Seat -> SeatEditor(game, seat(panel.id), ::finish)
-                    is Panel.Remove -> RemoveSeatEditor(game, panel.index, ::finish)
                     Panel.Disable -> DisableCommanders(game, ::finish)
                     is Panel.Commanders -> CommanderList(game, seat(panel.id), ::finish, show)
                     is Panel.CommanderInfo ->

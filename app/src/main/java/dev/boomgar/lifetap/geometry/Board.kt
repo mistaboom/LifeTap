@@ -99,12 +99,15 @@ class Board(val width: Float, val height: Float, val angles: List<Float>) {
     }
 
     /** Return the closest legal stop, never letting a divider cross a neighbor. */
-    fun drag(ray: Int, p: Pt): List<Float> {
+    fun drag(ray: Int, p: Pt, active: Float? = null): List<Float> {
         if (p == center) return angles
         val target = (p - center).angle()
         val old = angles[ray]
+        // Keep the active detent through a small band around the midpoint. A finger
+        // resting on the boundary between two stops shouldn't toggle the layout.
+        fun bias(stop: Float) = if (stop == active) 2f else 0f
         if (angles.size == 2) {
-            val snap = stops.minBy { abs(signed(it - target)) }
+            val snap = stops.minBy { abs(signed(it - target)) - bias(it) }
             return angles.indices.map { if (it == ray) snap else wrap(snap + 180f) }
         }
         val before = angles[previous(ray)]
@@ -115,7 +118,7 @@ class Board(val width: Float, val height: Float, val angles: List<Float>) {
         val radius = min(width, height) * 0.16f
         val snap =
             (stops + old)
-                .sortedBy { abs(signed(it - old) - delta) }
+                .sortedBy { abs(signed(it - old) - delta) - bias(it) }
                 .firstOrNull { a ->
                     val shift = signed(a - old)
                     // Keep both wedges convex and wide enough to contain a usable control.

@@ -25,13 +25,16 @@ internal fun Rematch(game: Game, finish: (Game) -> Unit) {
 internal fun TableHelp() {
     Heading("Arrange the table")
     Note(
-        "Tap a number to set starting life or change its color. Drag the number or its tools to move them."
+        "Tap any number to reveal the starting life controls. Each step changes the starting total for everyone."
     )
     Note(
         "Tap the rotation arrow for 45° or drag it in 15° steps. Drag a divider or its controls to snap the boundary into place."
     )
     Note(
-        "Use + and − on a divider to change seats. On a crown they change commanders. Removing the last crown from one seat turns them off everywhere."
+        "Tap + on a divider to insert a seat. Tap − to remove the seat immediately clockwise of the divider."
+    )
+    Note(
+        "Use + and − on a crown to change that seat’s commanders. Removing the last crown from one seat turns them off everywhere."
     )
     Heading("Play")
     Note(

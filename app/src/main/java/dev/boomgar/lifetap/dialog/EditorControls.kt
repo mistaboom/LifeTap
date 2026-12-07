@@ -6,11 +6,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import dev.boomgar.lifetap.*
 import dev.boomgar.lifetap.model.*
 
@@ -42,7 +40,7 @@ internal fun SeatButton(p: Player, label: String, click: () -> Unit) {
     Button(
         onClick = click,
         modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.buttonColors(Color(p.tint.light), Color(p.tint.ink)),
+        colors = LifeTapTheme.Dialog.seatButtonColors(p.tint),
     ) {
         Text(label)
     }
@@ -65,7 +63,7 @@ internal fun Stepper(value: Int, label: String, change: (Int) -> Unit) {
         Text(
             value.toString(),
             style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(4.dp),
+            modifier = Modifier.padding(LifeTapTheme.Dialog.stepperPadding),
         )
         OutlinedButton(
             onClick = { change(value + 1) },

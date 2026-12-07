@@ -32,31 +32,16 @@ class TableDialogTest {
     }
 
     @Test
-    fun rotatingDuringAnEditLeavesZeroLifePlayable() {
+    fun returningToSetupLeavesZeroLifePlayable() {
         val first = game.players.first()
-        game = game.adjustLife(first.id, -40)
-        open(Panel.Seat(first.id))
-        ui.onNodeWithText("+45°").performScrollTo().performClick()
-        ui.onNodeWithText("Save").performScrollTo().performClick()
+        game = game.adjustLife(first.id, -40).start()
+        open(Panel.Menu)
+        ui.onNodeWithText("Edit layout").performClick()
         ui.runOnIdle {
             assertNull(panel)
-            assertEquals((first.rotation + 45) % 360, game.players.first().rotation)
+            assertEquals(false, game.playing)
             assertEquals(0, game.players.first().life)
-            val resized = game.addPlayer(game.players.size)
-            assertEquals(game.players.first().rotation, resized.players.first().rotation)
-        }
-    }
-
-    @Test
-    fun savingOnlyAColorLeavesAutomaticOrientationEnabled() {
-        val first = game.players.first()
-        open(Panel.Seat(first.id))
-        ui.onNodeWithText("Gold").performScrollTo().performClick()
-        ui.onNodeWithText("Save").performScrollTo().performClick()
-        ui.runOnIdle {
-            assertEquals("Gold", game.players.first().tint.label)
-            val resized = game.addPlayer(game.players.size)
-            assertEquals(Game.create(5).players.first().rotation, resized.players.first().rotation)
+            assertEquals(1, game.start().adjustLife(first.id, 1).players.first().life)
         }
     }
 

@@ -6,10 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -34,15 +32,7 @@ class MainActivity : ComponentActivity() {
         immersive()
         game = store.load() ?: Game.create()
         setContent {
-            MaterialTheme(
-                colorScheme =
-                    darkColorScheme(
-                        primary = Color(0xFFA1F8DA),
-                        onPrimary = Color(0xFF073C33),
-                        surface = Color(0xFF191C20),
-                        surfaceContainerHigh = Color(0xFF22262B),
-                    )
-            ) {
+            LifeTapTheme {
                 AndroidView(
                     factory = { TableView(it, { game }, ::change) { next -> panel = next } },
                     modifier = Modifier.fillMaxSize(),

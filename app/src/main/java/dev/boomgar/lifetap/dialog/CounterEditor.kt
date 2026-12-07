@@ -5,7 +5,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import dev.boomgar.lifetap.*
 import dev.boomgar.lifetap.model.*
 
@@ -23,7 +22,7 @@ internal fun CounterList(game: Game, p: Player, show: (Panel) -> Unit) {
         .filterNot { it in p.counters }
         .chunked(2)
         .forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LifeTapTheme.Dialog.columnGap)) {
                 pair.forEach { key ->
                     Box(Modifier.weight(1f)) {
                         Secondary(key) { show(Panel.Count(p.id, key)) }

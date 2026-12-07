@@ -4,8 +4,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-@Serializable data class Shift(val x: Float = 0f, val y: Float = 0f)
-
 /** Damage is keyed by recipient ID. Seat order, color and rotation can all change. */
 @Serializable
 data class Commander(
@@ -23,8 +21,6 @@ data class Player(
     val color: Int,
     val life: Int,
     val rotation: Int = 0,
-    val number: Shift = Shift(),
-    val tools: Shift = Shift(),
     val commanders: List<Commander> = emptyList(),
     val counters: Map<String, Int> = emptyMap(),
     val pinned: String? = null,
@@ -67,10 +63,24 @@ data class Game(
         )
 
     fun setStartingLife(value: Int) =
-        copy(
-            startingLife = value,
-            players = players.map { it.copy(life = value) },
-        )
+        if (value == startingLife) this
+        else
+            copy(
+                startingLife = value,
+                players = players.map { it.copy(life = value) },
+            )
+
+    /** Walk in the requested direction even when an older save has a custom total. */
+    fun stepStartingLife(up: Boolean): Game {
+        if (playing) return this
+        val next =
+            if (up) {
+                startingLifePresets.firstOrNull { it > startingLife } ?: startingLifePresets.last()
+            } else {
+                startingLifePresets.lastOrNull { it < startingLife } ?: startingLifePresets.first()
+            }
+        return setStartingLife(next)
+    }
 
     fun update(id: Int, change: (Player) -> Player) =
         copy(players = players.map { if (it.id == id) change(it) else it })
@@ -197,6 +207,7 @@ data class Game(
     companion object {
         const val MIN_PLAYERS = 2
         const val MAX_PLAYERS = 6
+        val startingLifePresets = listOf(20, 25, 30, 40, 60)
         private val json = Json {
             ignoreUnknownKeys = true
             encodeDefaults = true

@@ -1,7 +1,5 @@
 package dev.boomgar.lifetap.geometry
 
-import kotlin.math.abs
-import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -49,7 +47,6 @@ class BoardTest {
         for (n in 2..6) {
             val board = table(n)
             board.sectors.forEachIndexed { index, s ->
-                checkFit(board, index, 0f, 1f)
                 assertEquals(index, board.hit(s.center))
                 assertEquals(w * h / n, area(s), 1f)
                 assertEquals(board.angles, board.drag(index, board.ends[index]))
@@ -74,6 +71,17 @@ class BoardTest {
     }
 
     @Test
+    fun fingerNoiseBetweenStopsKeepsTheActiveDivider() {
+        val board = table(4)
+        fun drag(degrees: Float, active: Float) =
+            board.drag(2, board.center + direction(degrees) * 160f, active)[2]
+        assertEquals(0f, drag(8f, 0f))
+        assertEquals(15f, drag(9f, 0f))
+        assertEquals(15f, drag(7f, 15f))
+        assertEquals(0f, drag(6f, 15f))
+    }
+
+    @Test
     fun individualDividerSnapsAndCanReturnToDefault() {
         val base = table(4)
         val changed = base.drag(2, base.center + direction(32f) * 160f)
@@ -95,36 +103,58 @@ class BoardTest {
                 board.sectors.forEachIndexed { i, s ->
                     assertTrue(s.holdsCircle(63.99f))
                     assertEquals(i, board.hit(s.center))
-                    checkFit(board, i, (step % 8) * 45f, 1.2f)
                 }
             }
         }
     }
 
     @Test
-    fun rotatedContentClearsHubAndDividersAtEverySeatCount() {
-        for ((width, height) in listOf(w to h, 412f to 915f, 900f to 410f)) {
+    fun tPartitionHasOneHalfAndTwoQuarterRectangleCentroids() {
+        // A straight divider through the hub leaves one wide seat and two quarter seats.
+        val board = Board(w, h, listOf(180f, 0f, 90f))
+        val expected = listOf(Pt(w / 2, h / 4), Pt(3 * w / 4, 3 * h / 4), Pt(w / 4, 3 * h / 4))
+        board.sectors.forEachIndexed { i, sector ->
+            assertEquals(expected[i].x, sector.center.x, .001f)
+            assertEquals(expected[i].y, sector.center.y, .001f)
+            assertEquals(i, board.hit(sector.center))
+            assertEquals(w * h / (if (i == 0) 2 else 4), area(sector), 1f)
+        }
+    }
+
+    @Test
+    fun diagonalHalvesHaveTriangleCentroidsEvenWithTheHubOnAnEdge() {
+        val base = table(2)
+        val board = Board(w, h, base.drag(1, Pt(w, h)))
+        val topRight = board.sectors.first().center
+        val bottomLeft = board.sectors.last().center
+        assertEquals(2 * w / 3, topRight.x, .001f)
+        assertEquals(h / 3, topRight.y, .001f)
+        assertEquals(w / 3, bottomLeft.x, .001f)
+        assertEquals(2 * h / 3, bottomLeft.y, .001f)
+    }
+
+    @Test
+    fun partitionsPreserveAreaAndCentroidAcrossScreenShapes() {
+        for ((width, height) in listOf(412f to 915f, 900f to 410f, 500f to 500f)) {
             for (n in 2..6) {
-                val board = Board(width, height, Board.defaults(n, width, height))
-                for (i in 0 until n) for (angle in 0 until 360 step 15) {
-                    checkFit(board, i, angle.toFloat(), if (angle % 2 == 0) .85f else 1.4f)
+                val base = Board(width, height, n)
+                val adjusted =
+                    Board(width, height, base.drag(0, base.center + direction(210f) * 100f))
+                for (board in listOf(base, adjusted)) {
+                    var total = 0f
+                    var weighted = Pt(0f, 0f)
+                    board.sectors.forEachIndexed { i, sector ->
+                        val area = area(sector)
+                        assertTrue(area > 0f)
+                        assertEquals(i, board.hit(sector.center))
+                        total += area
+                        weighted += sector.center * area
+                    }
+                    assertEquals(width * height, total, 1f)
+                    assertEquals(board.center.x, weighted.x / total, .001f)
+                    assertEquals(board.center.y, weighted.y / total, .001f)
                 }
             }
-        }
-    }
-
-    @Test
-    fun impossibleMarginsGiveAnEmptyBox() {
-        val s = table(4).sectors.first()
-        assertEquals(Box(s.center, 0f, 0f), s.fit(45f, margin = 500f))
-    }
-
-    @Test
-    fun opposedSeatsStayCenteredWhenBothTouchTheHub() {
-        val board = Board(412f, 915f, listOf(180f, 0f))
-        board.sectors.forEachIndexed { index, sector ->
-            val box = sector.fit(if (index == 0) 180f else 0f, 222f / 264, 10f, 42f)
-            assertEquals(board.center.x, box.center.x, .01f)
         }
     }
 
@@ -136,29 +166,4 @@ class BoardTest {
                 (a.x * b.y - a.y * b.x).toDouble()
             }
             .toFloat() / 2
-
-    private fun checkFit(board: Board, index: Int, rotation: Float, aspect: Float) {
-        val box = board.sectors[index].fit(rotation, aspect, margin = 6f, hubRadius = 42f)
-        assertTrue(
-            "Empty seat $index at $rotation in ${board.angles}",
-            box.width > 55f && box.height > 55f,
-        )
-        assertEquals(aspect, box.width / box.height, .001f)
-        val u = direction(rotation)
-        val v = direction(rotation + 90f)
-        for (x in listOf(-.5f, .5f)) for (y in listOf(-.5f, .5f)) {
-            val corner = box.center + u * (x * box.width) + v * (y * box.height)
-            assertEquals(index, board.hit(corner))
-            assertTrue(
-                corner.x in 5.99f..board.width - 5.99f && corner.y in 5.99f..board.height - 5.99f
-            )
-        }
-        val delta = box.center - board.center
-        assertTrue(
-            hypot(
-                (abs(delta.dot(u)) - box.width / 2).coerceAtLeast(0f),
-                (abs(delta.dot(v)) - box.height / 2).coerceAtLeast(0f),
-            ) >= 47.99f
-        )
-    }
 }

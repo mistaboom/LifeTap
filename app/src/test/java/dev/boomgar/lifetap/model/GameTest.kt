@@ -28,6 +28,33 @@ class GameTest {
     }
 
     @Test
+    fun presetsChangeEverySeatAndLeaveEditedScoresAloneAtTheLimits() {
+        var table = game.setStartingLife(20).adjustLife(first.id, -20)
+        assertEquals(table, table.stepStartingLife(up = false))
+        assertEquals(table, table.setStartingLife(20))
+        for (value in listOf(25, 30, 40, 60)) {
+            table = table.stepStartingLife(up = true)
+            assertEquals(value, table.startingLife)
+            assertTrue(table.players.all { it.life == value })
+        }
+        table = table.adjustLife(second.id, -8)
+        assertEquals(table, table.stepStartingLife(up = true))
+        for (value in listOf(40, 30, 25, 20)) {
+            table = table.stepStartingLife(up = false)
+            assertEquals(value, table.startingLife)
+            assertTrue(table.players.all { it.life == value })
+        }
+        assertEquals(table.start(), table.start().stepStartingLife(up = true))
+    }
+
+    @Test
+    fun customStartingLifeFromAnOlderSaveStepsToTheNextPresetInEitherDirection() {
+        val custom = Game.decode(game.setStartingLife(32).encode())
+        assertEquals(40, custom.stepStartingLife(up = true).startingLife)
+        assertEquals(30, custom.stepStartingLife(up = false).startingLife)
+    }
+
+    @Test
     fun changingPlayerCountUsesNewGeometryAndStableIdentities() {
         val four = game.dealDamage(commander, second.id, 7)
         val angles = listOf(20f, 90f, 161f, 230f, 310f)
@@ -68,7 +95,7 @@ class GameTest {
         val pair =
             Game.create(2).update(1) {
                 // Explicitly choosing even the current default should pin it.
-                it.withRotation(180).copy(number = Shift(8f, -4f), tools = Shift(14f, 3f))
+                it.withRotation(180)
             }
         val three = Game.decode(pair.encode()).addPlayer(0)
         assertEquals(pair.players[0], three.players[1])
@@ -82,15 +109,17 @@ class GameTest {
         val legacy =
             """{
             "players":[
-                {"id":1,"color":0,"life":26,"rotation":270,"number":{"x":6.5}},
+                {"id":1,"color":0,"life":26,"rotation":270,"number":{"x":6.5},"tools":{"x":-8,"y":4}},
                 {"id":2,"color":1,"life":31,"rotation":0}
             ],
             "angles":[270,90]
         }"""
         val restored = Game.decode(legacy)
         assertEquals(listOf(270f, 90f), restored.angles)
+        assertEquals(listOf(26, 31), restored.players.map { it.life })
+        assertFalse(restored.encode().contains("\"number\""))
+        assertFalse(restored.encode().contains("\"tools\""))
         val three = restored.addPlayer(0)
-        assertEquals(Shift(6.5f, 0f), three.players[1].number)
         // The custom rotation now matches its seat default. It must stay fixed on the next change.
         assertEquals(
             270,
@@ -158,13 +187,12 @@ class GameTest {
                 .setCounter(first.id, "Poison", 5)
                 .setCounter(first.id, "Energy", 4)
                 .setCounter(first.id, "Energy", null)
-                .update(first.id) { it.copy(rotation = 45, tools = Shift(2f, 3f)) }
+                .update(first.id) { it.withRotation(45) }
                 .start()
         val fresh = prior.newGame()
         assertTrue(fresh.playing)
         assertTrue(fresh.players.all { it.life == 30 })
         assertEquals(45, fresh.players.first().rotation)
-        assertEquals(Shift(2f, 3f), fresh.players.first().tools)
         assertEquals(mapOf("Poison" to 0), fresh.players.first().counters)
         assertEquals(Commander(commander), fresh.players.first().commanders.single())
         assertFalse(fresh.edit().playing)
@@ -174,7 +202,7 @@ class GameTest {
     fun serializationPreservesLayoutAndStableNextIdAcrossRestart() {
         val original =
             game
-                .update(first.id) { it.copy(number = Shift(-4f, 2.5f), rotation = 315) }
+                .update(first.id) { it.withRotation(315) }
                 .setCasts(commander, 2)
                 .dealDamage(commander, second.id, 5)
                 .setCounter(second.id, "Custom / 特殊", 17)

@@ -48,11 +48,16 @@ internal class TableAccessibility(
         node.contentDescription =
             prefix +
                 when (t.action) {
+                    Action.BACKGROUND -> ""
                     Action.HUB -> if (game.playing) "Table menu" else "Start game"
                     Action.ADD -> "Insert player at divider " + (t.ray + 1)
-                    Action.REMOVE -> "Remove player at divider " + (t.ray + 1)
+                    Action.REMOVE -> "Remove " + game.label(game.players[t.ray].id)
                     Action.DIVIDER -> "Divider"
-                    Action.NUMBER -> "Edit starting life and color"
+                    Action.NUMBER ->
+                        if (layout.editingSeat == t.id) "Hide starting life controls"
+                        else "Show starting life controls for everyone"
+                    Action.PRESET_UP -> "Next starting life for everyone"
+                    Action.PRESET_DOWN -> "Previous starting life for everyone"
                     Action.ROTATE -> "Rotate 45 degrees"
                     Action.MORE -> "Add commander"
                     Action.LESS -> "Remove commander"

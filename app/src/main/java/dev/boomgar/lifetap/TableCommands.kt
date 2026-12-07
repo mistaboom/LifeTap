@@ -2,7 +2,6 @@ package dev.boomgar.lifetap
 
 import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.Game
-import dev.boomgar.lifetap.model.Shift
 import kotlin.math.roundToInt
 
 /** Touch, keyboard and accessibility use the same commands. Android owns timing and feedback. */
@@ -27,8 +26,17 @@ internal class TableCommands(
             }
             Action.ROTATE -> change(game.update(t.id) { it.withRotation(it.rotation + 45) })
             Action.ADD -> change(game.addPlayer(t.ray))
-            Action.REMOVE -> show(Panel.Remove(t.ray))
-            Action.NUMBER -> show(Panel.Seat(t.id))
+            Action.REMOVE -> game.players.getOrNull(t.ray)?.let { change(game.removePlayer(it.id)) }
+            Action.BACKGROUND,
+            Action.NUMBER -> Unit
+            Action.PRESET_UP,
+            Action.PRESET_DOWN -> {
+                val next = game.stepStartingLife(up = t.action == Action.PRESET_UP)
+                if (next != game) {
+                    change(next)
+                    feedback()
+                }
+            }
             Action.MORE -> change(game.addCommander(t.id))
             Action.LESS -> {
                 val seat = game.players.first { it.id == t.id }
@@ -51,7 +59,9 @@ internal class TableCommands(
             Action.ADD,
             Action.REMOVE,
             Action.DIVIDER -> {
-                val snapped = initial.board.drag(t.ray, point)
+                if ((point - initial.board.center).length() < TableMetrics.hubClearance) return
+                val active = game.angles.getOrNull(t.ray) ?: initial.board.angles[t.ray]
+                val snapped = initial.board.drag(t.ray, point, active)
                 val angles =
                     snapped.takeUnless { it == initial.board.angles } ?: initial.game.angles
                 if (angles != game.angles) {
@@ -69,22 +79,6 @@ internal class TableCommands(
                     change(game.update(t.id) { it.withRotation(snapped) })
                     feedback()
                 }
-            }
-            Action.NUMBER,
-            Action.COUNTERS,
-            Action.COMMANDERS,
-            Action.MORE,
-            Action.LESS -> {
-                val seat = initial.seat(t.id)
-                val delta = (point - start).rotate(-seat.rotation)
-                val number = t.action == Action.NUMBER
-                val old = if (number) seat.numberShift else seat.toolsShift
-                val next = Shift(old.x + delta.x, old.y + delta.y)
-                change(
-                    game.update(t.id) {
-                        if (number) it.copy(number = next) else it.copy(tools = next)
-                    }
-                )
             }
             else -> Unit
         }

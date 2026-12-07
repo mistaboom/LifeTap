@@ -4,11 +4,11 @@ An offline Android life counter for two to six people sharing a phone. Each play
 
 ## Set up a table
 
-- Tap any total to set starting life for everyone, change that seat’s color, or recenter its controls.
+- Tap any total to reveal **+** and **−**. Step through **20, 25, 30, 40, and 60** for the whole table. Tap the total again or tap empty space to close the controls.
 - Tap the rotation arrow for a 45° turn. Drag the arrow around the number for 15° steps.
 - Drag a dividing line or its buttons to resize the slices. The line snaps into place. With two seats, the whole dividing line rotates together.
-- Tap **+** or **−** on a divider to insert a seat or choose which adjacent seat to remove. The dividers rebalance and each remaining seat keeps its manually chosen orientation and control offsets.
-- Drag a number or a group of tools to reposition it within its slice.
+- Tap **+** on a divider to insert a seat. **−** immediately removes the seat clockwise from that divider. The dividers rebalance and each remaining seat keeps its manually chosen orientation.
+- Each number follows the center of its slice. The crown and counters sit together near the central corner. On a straight edge, they use the nearest available space beside the center.
 - Use the buttons beside a crown to add or remove commanders. Partners belong to that seat. Removing its final commander turns commanders off for the table after confirmation.
 - Tap **Start** to lock the layout.
 
@@ -35,7 +35,8 @@ On a filesystem without executable permissions, use `bash gradlew` in place of `
 
 - `model` contains immutable game state, transitions, and serialization.
 - `geometry` handles radial partitions, snapping, and fitting rotated controls into a slice.
-- `TableLayout` shares control positions across drawing, touch handling, and accessibility.
+- `SeatPlacement` arranges each seat. `TableLayout` shares the resulting positions across drawing, touch handling, and accessibility.
+- `LifeTapTheme` defines the table palette, typography, dialog styles, and control surfaces. Change `LifeTapTheme.Pill.darkness` to darken or lighten the shared pills. `TableMetrics` holds dimensions shared by the renderer and the Android-independent layout code.
 - `TableCommands` maps taps, holds, and drags to game updates or editor requests. It runs without an Android device.
 - `TableView` handles Android pointers, timing, and haptics. `TablePainter` renders the board.
 - `TableDialog` routes requests to the Compose editors in `dialog`, which share input controls.

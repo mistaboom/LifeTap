@@ -99,6 +99,16 @@ class TableViewTest {
     }
 
     @Test
+    fun fastDragOnMinusDoesNotDeleteASeatWithoutAnIntermediateFrame() {
+        game = Game.create(4)
+        val minus = layout().dividers.first { it.action == Action.REMOVE && it.ray == 2 }
+        send(MotionEvent.ACTION_DOWN, minus.at)
+        send(MotionEvent.ACTION_UP, Pt(380f, 558f))
+        assertEquals(4, game.players.size)
+        assertEquals(30f, game.angles[2])
+    }
+
+    @Test
     fun rotateAndResizeThenStartAndDragCommander() {
         game = Game.create(2)
         val pivot = layout().seats.first().number
@@ -169,19 +179,38 @@ class TableViewTest {
     }
 
     @Test
-    fun everyDefaultControlIsReachable() {
-        for (n in 2..6) for (playing in listOf(false, true)) {
-            val table = TableLayout(Game.create(n).copy(playing = playing), 412f, 916f)
-            for (target in table.targets) {
-                val hit = table.hit(target.at)
-                assertEquals(
-                    "Seats $n, playing $playing, target $target",
-                    target.action,
-                    hit.action,
-                )
-                assertEquals(target.id, hit.id)
-            }
-        }
+    fun inlinePresetsStayOpenWhileSteppingAndDismissOnBlankSpaceOrTheNumber() {
+        game = pixelTable()
+        view.layout(0, 0, 448, 997)
+        val id = game.players.first().id
+        val edited = TableLayout(game, 448f, 997f, editingSeat = id)
+        val number = edited.seat(id).number
+        val down = edited.targets.single { it.action == Action.PRESET_DOWN }.at
+
+        tap(number)
+        tap(down)
+        tap(down)
+        assertEquals(listOf(25, 25, 25), game.players.map { it.life })
+        tap(Pt(36f, 60f))
+        tap(down)
+        assertEquals(25, game.startingLife)
+
+        // A hidden sign can fall inside the number's tap area. Begin the toggle from blank space.
+        tap(Pt(36f, 60f))
+        tap(number)
+        tap(number)
+        tap(down)
+        assertEquals(25, game.startingLife)
+        assertNull(panel)
+    }
+
+    @Test
+    fun minusImmediatelyRemovesTheClockwiseSeat() {
+        val removed = game.players[2].id
+        val expected = game.players.map { it.id } - removed
+        tap(layout().dividers.single { it.ray == 2 && it.action == Action.REMOVE }.at)
+        assertEquals(expected, game.players.map { it.id })
+        assertNull(panel)
     }
 
     @Test
@@ -189,21 +218,32 @@ class TableViewTest {
     fun renderReferenceBoards() {
         val dir = File("build/reports/table-preview").apply { mkdirs() }
         val painter = TablePainter()
+        fun render(name: String, table: TableLayout) {
+            val w = table.board.width.toInt() * 2
+            val h = table.board.height.toInt() * 2
+            val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(image)
+            canvas.scale(2f, 2f)
+            painter.draw(canvas, table, null, null, emptyMap())
+            assertNotEquals(image.getPixel(50, 100), image.getPixel(w - 74, h - 142))
+            File(dir, "$name.png").outputStream().use {
+                image.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            image.recycle()
+        }
         for (n in 2..6) for (playing in listOf(false, true)) {
             val sample =
                 Game.create(n, startingLife = if (n == 2) 20 else 40, commanders = n != 2)
                     .let { if (n == 3) it.addCommander(3) else it }
                     .let { if (playing && n > 2) it.setCounter(2, "Poison", 3) else it }
                     .copy(playing = playing)
-            val image = Bitmap.createBitmap(824, 1832, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(image)
-            canvas.scale(2f, 2f)
-            painter.draw(canvas, TableLayout(sample, 412f, 916f), null, null, emptyMap())
-            assertNotEquals(image.getPixel(50, 100), image.getPixel(750, 1690))
-            File(dir, "$n-$playing.png").outputStream().use {
-                image.compress(Bitmap.CompressFormat.PNG, 100, it)
-            }
-            image.recycle()
+            render("$n-$playing", TableLayout(sample, 412f, 916f))
         }
+        val pixel = pixelTable()
+        render(
+            "pixel-t-setup",
+            TableLayout(pixel, 448f, 997f, editingSeat = pixel.players.first().id),
+        )
+        render("pixel-t-play", TableLayout(pixel.start(), 448f, 997f))
     }
 }

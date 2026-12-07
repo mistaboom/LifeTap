@@ -22,11 +22,12 @@ internal class TableView(
     private val deltas = mutableMapOf<Int, Int>()
     private val clearDelta = mutableMapOf<Int, Runnable>()
     private var cached: TableLayout? = null
+    private var editingSeat: Int? = null
     private var blocked = false
     private var ghost: Pt? = null
     private var crown: Int? = null
     private val commands = TableCommands(current, change, show, ::tick, ::showDelta)
-    private val accessibility = TableAccessibility(this, density, ::scene, commands::activate)
+    private val accessibility = TableAccessibility(this, density, ::scene, ::activate)
 
     init {
         isFocusable = true
@@ -42,6 +43,7 @@ internal class TableView(
     fun sync(game: Game, modal: Boolean) {
         blocked = modal
         if (modal) cancelTouches()
+        if (modal || game.playing || game.players.none { it.id == editingSeat }) edit(null)
         if (cached?.game != game) {
             accessibility.invalidateRoot()
         }
@@ -50,12 +52,13 @@ internal class TableView(
 
     private fun scene(): TableLayout {
         val game = current()
-        return cached?.takeIf { it.game == game }
+        return cached?.takeIf { it.game == game && it.editingSeat == editingSeat }
             ?: TableLayout(
                     game,
                     width.coerceAtLeast(1) / density,
                     height.coerceAtLeast(1) / density,
                     cached,
+                    editingSeat,
                 )
                 .also { cached = it }
     }
@@ -86,6 +89,25 @@ internal class TableView(
         clearDelta[id] = clear
         postDelayed(clear, 1300)
         invalidate()
+    }
+
+    private fun edit(id: Int?) {
+        if (editingSeat == id) return
+        editingSeat = id
+        accessibility.invalidateRoot()
+        invalidate()
+    }
+
+    private fun activate(t: Target, held: Boolean = false) {
+        when (t.action) {
+            Action.NUMBER -> edit(t.id.takeIf { it != editingSeat })
+            Action.PRESET_UP,
+            Action.PRESET_DOWN -> commands.activate(t)
+            else -> {
+                edit(null)
+                commands.activate(t, held)
+            }
+        }
     }
 
     private fun down(id: Int, point: Pt) {
@@ -123,6 +145,7 @@ internal class TableView(
             val next = initial.hit(point)
             if (next.id == t.id && next.action == t.action) return
         }
+        edit(null)
         press.moved = true
         if (t.action == Action.CROWN) {
             ghost = point
@@ -135,8 +158,11 @@ internal class TableView(
         val press = presses.remove(id) ?: return
         press.timer?.let(::removeCallbacks)
         val t = press.target
+        // Fast drags can end between frames. Process the release position before a
+        // divider button can be mistaken for a tap that adds or removes a seat.
+        if (!cancelled && t.action in draggable) move(press, point)
         if (!cancelled && !press.held) {
-            if (!press.moved) commands.activate(t)
+            if (!press.moved) activate(t)
             else if (t.action == Action.CROWN) commands.drop(press.layout, t.commander, point)
         }
         ghost = null
@@ -191,6 +217,8 @@ internal class TableView(
     }
 
     private companion object {
+        val draggable =
+            setOf(Action.ADD, Action.REMOVE, Action.DIVIDER, Action.ROTATE, Action.CROWN)
         val lifeActions = setOf(Action.UP, Action.DOWN)
     }
 }

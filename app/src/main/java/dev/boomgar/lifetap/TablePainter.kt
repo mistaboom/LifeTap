@@ -3,6 +3,9 @@ package dev.boomgar.lifetap
 import android.graphics.*
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withSave
+import dev.boomgar.lifetap.LifeTapTheme.Board as Style
+import dev.boomgar.lifetap.LifeTapTheme.Pill
+import dev.boomgar.lifetap.LifeTapTheme.Text as Type
 import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.*
 import kotlin.math.abs
@@ -19,14 +22,14 @@ internal class TablePainter {
         }
     private val type =
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+            typeface = Type.face
             textAlign = Paint.Align.CENTER
             isLinearText = true
         }
     private val bounds = Rect()
     private val path = Path()
-    private val dark = 0xff15181d.toInt()
-    private val ivory = 0xfff7f5ee.toInt()
+    private val dark = Style.dark
+    private val ivory = Style.ivory
 
     fun draw(
         canvas: Canvas,
@@ -59,7 +62,7 @@ internal class TablePainter {
                 RadialGradient(
                     sector.center.x,
                     sector.center.y,
-                    reach * 1.24f,
+                    reach * Style.gradientReach,
                     tint.light,
                     tint.dark,
                     Shader.TileMode.CLAMP,
@@ -68,26 +71,28 @@ internal class TablePainter {
             fill.shader = null
             canvas.withClip(path) {
                 if (p.id == highlighted) {
-                    canvas.drawColor(0x29ffffff)
-                    canvas.drawPath(path, stroke(8f, tint.ink))
+                    canvas.drawColor(Style.highlight)
+                    canvas.drawPath(path, stroke(Style.highlightStroke, tint.ink))
                 }
                 val value = if (commander == null) p.life else commander.damage[p.id] ?: 0
                 canvas.at(seat.number, seat.rotation) {
+                    val scale = seat.size / TableMetrics.scoreSize
+                    if (commander == null) scoreSurface(seat, scale)
                     label(
                         value.toString().replace('-', '−'),
                         0f,
                         0f,
                         seat.size,
-                        seat.size * 1.32f,
+                        Type.scoreWidth * scale,
                         tint.ink,
                     )
                 }
                 if (commander != null) {
-                    canvas.at(seat.number, seat.rotation, seat.size / 104f) {
-                        translate(0f, -65f)
+                    canvas.at(seat.number, seat.rotation, seat.size / TableMetrics.scoreSize) {
+                        translate(0f, -TableMetrics.signOffset)
                         crown(tint.ink)
-                        translate(0f, 130f)
-                        label("of 21", 0f, 0f, 17f, 90f, tint.ink)
+                        translate(0f, 2f * TableMetrics.signOffset)
+                        label("of 21", 0f, 0f, Type.commandLimit, 90f, tint.ink)
                     }
                 } else {
                     canvas.controls(seat, p, layout.game.playing, deltas[p.id] ?: 0)
@@ -95,7 +100,13 @@ internal class TablePainter {
             }
         }
         board.ends.forEachIndexed { index, end ->
-            canvas.drawLine(board.center.x, board.center.y, end.x, end.y, stroke(2.5f, dark))
+            canvas.drawLine(
+                board.center.x,
+                board.center.y,
+                end.x,
+                end.y,
+                stroke(Style.dividerStroke, dark),
+            )
             if (!layout.game.playing) {
                 canvas.divider(board.center, end, layout.dividers.filter { it.ray == index })
             }
@@ -103,31 +114,53 @@ internal class TablePainter {
         canvas.hub(layout.hub, layout.game.playing)
         if (owner != null && drag != null) {
             canvas.at(drag) {
-                drawCircle(0f, 0f, 27f, solid(dark))
-                drawCircle(0f, 0f, 26f, stroke(2f, owner.tint.ink))
-                scale(1.25f, 1.25f)
+                drawCircle(0f, 0f, Style.ghostRadius, solid(dark))
+                drawCircle(0f, 0f, Style.ghostRadius - 1f, stroke(Style.iconStroke, owner.tint.ink))
+                scale(Style.ghostScale, Style.ghostScale)
                 crown(owner.tint.ink)
             }
         }
     }
 
+    /** Draw one surface per group so the translucent fill never doubles at a button seam. */
+    private fun Canvas.pill(halfWidth: Float, halfHeight: Float) {
+        val corner = min(halfWidth, halfHeight) * Pill.roundness
+        drawRoundRect(
+            -halfWidth,
+            -halfHeight,
+            halfWidth,
+            halfHeight,
+            corner,
+            corner,
+            solid(Pill.fill),
+        )
+    }
+
+    /** The placement engine reserves this entire rectangle, including clearance for rotation. */
+    private fun Canvas.scoreSurface(seat: SeatLayout, scale: Float) {
+        val up = seat.controls.firstOrNull { it.action == Action.PRESET_UP } ?: return
+        val down = seat.controls.firstOrNull { it.action == Action.PRESET_DOWN } ?: return
+        val halfWidth = TableMetrics.scoreHalfWidth * scale
+        val top = (up.at - seat.number).rotate(-seat.rotation).y - up.radius + Pill.inset
+        val bottom = (down.at - seat.number).rotate(-seat.rotation).y + down.radius - Pill.inset
+        at(Pt(0f, (top + bottom) / 2f)) { pill(halfWidth, (bottom - top) / 2f) }
+    }
+
     private fun Canvas.controls(seat: SeatLayout, player: Player, playing: Boolean, delta: Int) {
         val ink = player.tint.ink
         if (!playing) {
-            // The crown and its step buttons share one continuous pill.
-            val group =
-                seat.controls.filter {
-                    it.action in listOf(Action.LESS, Action.COMMANDERS, Action.MORE)
-                }
-            if (group.isNotEmpty()) {
-                val a = group.first()
-                val b = group.last()
-                drawLine(a.at.x, a.at.y, b.at.x, b.at.y, stroke(1.9f * a.radius, 0x1affffff))
+            val crown = seat.controls.firstOrNull { it.action == Action.COMMANDERS }
+            if (crown != null) {
+                val a = seat.controls.firstOrNull { it.action == Action.LESS } ?: crown
+                val b = seat.controls.firstOrNull { it.action == Action.MORE } ?: crown
+                val span = b.at - a.at
+                val radius = crown.radius * Pill.radius / TableMetrics.controlRadius
+                at((a.at + b.at) * .5f, span.angle()) { pill(span.length() / 2f + radius, radius) }
             }
         }
         for (t in seat.controls) {
             if (t.action == Action.NUMBER) continue
-            at(t.at, t.angle, t.radius / 21f) {
+            at(t.at, t.angle, t.radius / TableMetrics.controlRadius) {
                 when (t.action) {
                     Action.UP,
                     Action.DOWN -> {
@@ -135,21 +168,43 @@ internal class TablePainter {
                         // Replace just the active sign with its running change.
                         if (delta != 0 && up == (delta > 0)) {
                             val text = (if (up) "+" else "−") + abs(delta.toLong())
-                            label(text, 0f, 0f, 23f, 94f, ink)
-                        } else sign(up, 10f, faded(ink, 188), 2.6f)
+                            label(text, 0f, 0f, Type.delta, 94f, ink)
+                        } else
+                            sign(
+                                up,
+                                Style.lifeSignRadius,
+                                faded(ink, Style.signOpacity),
+                                Style.lifeSignStroke,
+                            )
                     }
-                    Action.ROTATE -> rotateIcon(faded(ink, 205))
+                    Action.PRESET_UP,
+                    Action.PRESET_DOWN ->
+                        sign(
+                            t.action == Action.PRESET_UP,
+                            Style.lifeSignRadius,
+                            ink,
+                            Style.lifeSignStroke,
+                        )
+                    Action.ROTATE -> rotateIcon(faded(ink, Style.rotationOpacity))
                     Action.MORE,
-                    Action.LESS -> sign(t.action == Action.MORE, 6.4f, ink, 1.9f)
+                    Action.LESS ->
+                        sign(
+                            t.action == Action.MORE,
+                            Style.commanderSignRadius,
+                            ink,
+                            Style.iconStroke,
+                        )
                     Action.CROWN,
                     Action.COMMANDERS -> {
-                        if (playing) drawCircle(0f, 0f, 20f, solid(0x1affffff))
-                        val color = if (player.commanders.isEmpty()) faded(ink, 130) else ink
+                        if (playing) pill(Pill.radius, Pill.radius)
+                        val color =
+                            if (player.commanders.isEmpty()) faded(ink, Style.disabledCrownOpacity)
+                            else ink
                         if (t.caption.isEmpty()) crown(color)
-                        else if (t.caption == "+") label("+", 0f, 0f, 24f, 28f, color)
+                        else if (t.caption == "+") label("+", 0f, 0f, Type.more, 28f, color)
                         else {
                             at(Pt(-5f, 0f), scale = .77f) { crown(color) }
-                            label(t.caption, 9f, 1f, 14f, 12f, color)
+                            label(t.caption, 9f, 1f, Type.partner, 12f, color)
                         }
                     }
                     Action.COUNTERS -> counter(player, ink)
@@ -162,12 +217,12 @@ internal class TablePainter {
     private fun Canvas.counter(player: Player, ink: Int) {
         val key = player.visibleCounter
         if (key == null) {
-            drawCircle(0f, 0f, 20f, solid(0x1affffff))
+            pill(Pill.radius, Pill.radius)
             poly(ink, 1.8f, 0f, -10f, 11f, -4.6f, 0f, 1f, -11f, -4.6f, 0f, -10f)
             for (y in listOf(0f, 4.7f)) poly(ink, 1.8f, -11f, y, 0f, y + 5.5f, 11f, y)
             return
         }
-        drawRoundRect(-34f, -20f, 34f, 20f, 20f, 20f, solid(0x20ffffff))
+        pill(TableMetrics.counterWidth / 2f - 2f * Pill.inset, Pill.radius)
         at(Pt(-16f, 0f)) {
             val definition = CounterCatalog.resolve(key)
             when (definition.symbol) {
@@ -221,10 +276,11 @@ internal class TablePainter {
                     repeat(3) { drawArc(-7f, -7f, 7f, 7f, 60f + it * 120, 60f, false, ring) }
                     ring.strokeCap = Paint.Cap.ROUND
                 }
-                CounterSymbol.TEXT -> label(definition.abbreviation, 0f, 0f, 15f, 23f, ink)
+                CounterSymbol.TEXT ->
+                    label(definition.abbreviation, 0f, 0f, Type.counterKey, 23f, ink)
             }
         }
-        label(player.counters.getValue(key).toString(), 12f, 0f, 20f, 32f, ink)
+        label(player.counters.getValue(key).toString(), 12f, 0f, Type.counterValue, 32f, ink)
     }
 
     private fun Canvas.divider(center: Pt, end: Pt, buttons: List<Target>) {
@@ -234,26 +290,33 @@ internal class TablePainter {
         val axis = end - center
         val outward = axis * (1f / axis.length())
         // The grip is on the draggable line, outside either tap target.
-        val innerGap = (a - center).length() - 40f
+        val radius = buttons.first().radius
+        val inside = radius - Style.dividerBorder
+        val innerGap = (a - center).length() - TableMetrics.setupHubRadius
         val outerGap = (end - b).length()
         val grip =
-            if (innerGap >= outerGap) a - outward * min(48f, (innerGap + 20f) * .5f)
-            else b + outward * min(48f, (outerGap + 20f) * .5f)
+            if (innerGap >= outerGap) a - outward * min(Style.gripOffset, (innerGap + inside) * .5f)
+            else b + outward * min(Style.gripOffset, (outerGap + inside) * .5f)
         at(grip, axis.angle()) {
-            drawRoundRect(-13f, -4f, 13f, 4f, 4f, 4f, solid(dark))
-            for (x in listOf(-5f, 0f, 5f)) drawCircle(x, 0f, 1.25f, solid(0xcaffffff.toInt()))
+            val r = Style.gripRadius
+            drawRoundRect(-Style.gripHalfLength, -r, Style.gripHalfLength, r, r, r, solid(dark))
+            for (x in listOf(-5f, 0f, 5f)) drawCircle(x, 0f, 1.25f, solid(Style.gripDots))
         }
         if (a == b) {
-            drawCircle(a.x, a.y, 21f, solid(0x55ffffff))
-            drawCircle(a.x, a.y, 20f, solid(dark))
+            drawCircle(a.x, a.y, radius, solid(Style.dividerOutline))
+            drawCircle(a.x, a.y, inside, solid(dark))
         } else {
-            drawLine(a.x, a.y, b.x, b.y, stroke(42f, 0x55ffffff))
-            drawLine(a.x, a.y, b.x, b.y, stroke(40f, dark))
+            drawLine(a.x, a.y, b.x, b.y, stroke(2f * radius, Style.dividerOutline))
+            drawLine(a.x, a.y, b.x, b.y, stroke(2f * inside, dark))
             at((a + b) * .5f, axis.angle()) {
-                drawLine(0f, -7f, 0f, 7f, stroke(1f, 0x40ffffff))
+                drawLine(0f, -7f, 0f, 7f, stroke(Style.dividerBorder, Style.dividerSeparator))
             }
         }
-        buttons.forEach { t -> at(t.at) { sign(t.action == Action.ADD, 7.5f, ivory, 2f) } }
+        buttons.forEach { t ->
+            at(t.at) {
+                sign(t.action == Action.ADD, Style.dividerSignRadius, ivory, Style.iconStroke)
+            }
+        }
     }
 
     private fun Canvas.hub(target: Target, playing: Boolean) =
@@ -262,8 +325,8 @@ internal class TablePainter {
             drawCircle(
                 0f,
                 0f,
-                r + if (playing) 1.3f else 5f,
-                solid(if (playing) 0x65ffffff else dark),
+                r + if (playing) Style.menuOutlineWidth else Style.startOutlineWidth,
+                solid(if (playing) Style.menuOutline else dark),
             )
             drawCircle(0f, 0f, r, solid(if (playing) dark else ivory))
             if (playing) {
@@ -276,14 +339,14 @@ internal class TablePainter {
                 path.close()
                 drawPath(path, solid(dark))
                 drawPath(path, stroke(1.6f, dark))
-                label("Start", 0f, 13f, 16f, 55f, dark)
+                label("Start", 0f, 13f, Type.start, 55f, dark)
             }
         }
 
     private fun Canvas.crown(color: Int) {
         poly(
             color,
-            1.9f,
+            Style.iconStroke,
             -11f,
             -6f,
             -5f,
@@ -301,7 +364,7 @@ internal class TablePainter {
             -11f,
             -6f,
         )
-        drawLine(-7f, 9.5f, 7f, 9.5f, stroke(1.9f, color))
+        drawLine(-7f, 9.5f, 7f, 9.5f, stroke(Style.iconStroke, color))
         for (x in listOf(-11f, 0f, 11f)) drawCircle(
             x,
             if (x == 0f) -9f else -6f,

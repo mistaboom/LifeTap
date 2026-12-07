@@ -1,24 +1,9 @@
 package dev.boomgar.lifetap
 
-import androidx.core.graphics.toColorInt
 import dev.boomgar.lifetap.model.*
 
-data class Tint(val label: String, val light: Int, val dark: Int, val ink: Int)
-
-private fun tint(label: String, a: String, b: String, c: String) =
-    Tint(label, ("#" + a).toColorInt(), ("#" + b).toColorInt(), ("#" + c).toColorInt())
-
-val palette =
-    listOf(
-        tint("Jade", "11665E", "093333", "A1F8DA"),
-        tint("Coral", "984336", "492128", "FFC5A5"),
-        tint("Violet", "634A90", "2C244D", "E1CAFF"),
-        tint("Blue", "235D90", "122E50", "ACDFFF"),
-        tint("Gold", "815D1B", "3F3018", "FFE294"),
-        tint("Rose", "8C395E", "462036", "FFBFD9"),
-    )
 val Player.tint
-    get() = palette[color.mod(palette.size)]
+    get() = LifeTapTheme.palette.let { it[color.mod(it.size)] }
 
 fun Game.label(id: Int): String {
     val index = players.indexOfFirst { it.id == id }
@@ -31,10 +16,6 @@ sealed interface Panel {
     data object Rematch : Panel
 
     data object Help : Panel
-
-    data class Seat(val id: Int) : Panel
-
-    data class Remove(val index: Int) : Panel
 
     data object Disable : Panel
 
