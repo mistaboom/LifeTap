@@ -25,7 +25,7 @@ class OpeningRollTest {
             )
         assertFalse(old.showOpeningRoll)
         assertEquals(2, old.openingWinnerId)
-        assertFalse(old.edit().start().showOpeningRoll)
+        assertTrue(old.edit().start().showOpeningRoll)
     }
 
     @Test
@@ -53,16 +53,11 @@ class OpeningRollTest {
     }
 
     @Test
-    fun saveAndLayoutEditsPreserveTheRollUntilTheRosterChanges() {
+    fun editingAlwaysRerollsEvenIfNoSeatsChanged() {
         val game = Game.create(3).start(Random(5))
         val edited = Game.decode(game.edit().encode()).update(1) { it.withRotation(90) }
         assertFalse(edited.showOpeningRoll)
-        val resumed = edited.start(Random(12))
-        assertFalse(resumed.showOpeningRoll)
-        assertEquals(game.openingRoll, resumed.openingRoll)
-        assertEquals(game.openingRollNumber, resumed.openingRollNumber)
-        assertEquals(game.openingWinnerId, resumed.openingWinnerId)
-        for (changed in listOf(game.removePlayer(1), game.addPlayer(0))) {
+        for (changed in listOf(game.edit(), edited, edited.removePlayer(), edited.addPlayer())) {
             assertFalse(changed.showOpeningRoll)
             assertTrue(changed.openingRoll.isEmpty())
             assertNull(changed.openingWinnerId)
@@ -71,6 +66,17 @@ class OpeningRollTest {
             assertEquals(changed.players.map { it.id }.toSet(), next.openingRoll.keys)
             assertEquals(game.openingRollNumber + 1, next.openingRollNumber)
         }
+    }
+
+    @Test
+    fun anOlderSavedLayoutWithAnAttachedMatchIsClearedBeforeEditingContinues() {
+        val old =
+            Game.create(2).start().dismissOpeningRoll().adjustLife(1, -12).copy(playing = false)
+        val restored = Game.decode(old.encode())
+        assertFalse(restored.playing)
+        assertTrue(restored.openingRoll.isEmpty())
+        assertEquals(40, restored.players.first().life)
+        assertTrue(restored.start().showOpeningRoll)
     }
 
     @Test

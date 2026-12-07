@@ -5,6 +5,16 @@ import dev.boomgar.lifetap.geometry.*
 import dev.boomgar.lifetap.model.*
 import kotlin.math.*
 
+/** Cut across the screen corners before fitting controls against the outer rim. */
+private fun Board.cornerLimits(transform: (Pt) -> Pt): List<HalfPlane> =
+    listOf(Pt(0f, 0f), Pt(width, 0f), Pt(width, height), Pt(0f, height)).map { corner ->
+        val offset = Pt(sign(center.x - corner.x), sign(center.y - corner.y)) * (M.cornerInset / 2)
+        val edge = transform(corner + offset)
+        val normal = edge - transform(corner)
+        val unit = normal * (1f / normal.length())
+        HalfPlane(unit, unit.dot(edge))
+    }
+
 /** Work in the player's axes, centered on the portion of the slice visible around the menu. */
 internal class SeatPlacement(
     board: Board,
@@ -23,8 +33,17 @@ internal class SeatPlacement(
 
     private fun screen(p: Pt) = center + p.rotate(angle)
 
-    private val room = Placement(sector.polygon.map(::local))
+    private val room = Placement(sector.polygon.map(::local), board.cornerLimits(::local))
     private val hub = local(board.center)
+    // A ray through the slice centroid reaches its far corner on a rectangular quarter
+    // and bisects a half-screen. Keep the same ray as the opening menu moves the score.
+    private val outward = sector.center - board.center
+    private val axis = outward.rotate(-angle) * (1f / outward.length())
+    private val rim =
+        local(
+            board.center +
+                outward * min(board.center.x / abs(outward.x), board.center.y / abs(outward.y))
+        )
     private val hubClearance = max(M.hubClearance, menuRadius)
     private val fixed =
         listOf(
@@ -32,53 +51,59 @@ internal class SeatPlacement(
             Obstacle(local(Pt(board.center.x, M.cameraY)), clearance = M.cameraClearance),
         ) + dividers.map { Obstacle(local(it.at), clearance = M.dividerHitRadius) }
 
-    private data class Group(val buttons: List<Target>, val width: Float, val height: Float)
+    /** Pill centers span a horizontal or vertical segment with a circular cap at each end. */
+    private data class Group(val buttons: List<Target>, val w: Float = 0f, val h: Float = 0f)
 
     private data class Arrangement(
         val scale: Float,
         val unit: Float,
-        val tools: Group,
-        val at: Pt,
+        val tools: List<Target>,
         val rotate: Pt,
+        val cost: Float,
     )
 
     fun layout(playing: Boolean): SeatLayout {
-        val groups = toolGroups(playing)
-        // Keep an unconstrained fallback for very small windows.
+        val crowns = crownGroups(playing)
+        val badge =
+            player.visibleCounter
+                ?.let { CounterCatalog.resolve(it).badge(player.counters.getValue(it)) }
+                .orEmpty()
+        val counter =
+            Group(
+                listOf(tool(Action.COUNTERS, caption = badge)),
+                w = if (badge.isEmpty()) 0f else (M.counterWidth - M.controlStep) / 2,
+            )
         val fit =
-            (if (closed != null) arrange(groups, playing, true) else null)
-                ?: arrange(groups, playing, false)
-                ?: Arrangement(.2f, .4f, groups.last(), hub * .5f, Pt(60f, 0f))
-        val scale = fit.scale
+            (if (closed != null) arrange(crowns, counter, playing, true) else null)
+                ?: arrange(crowns, counter, playing, false)
+                // Keep a stable target list even during an initial one-pixel measurement.
+                ?: Arrangement(.2f, .4f, crowns.first().buttons + counter.buttons, Pt(60f, 0f), 0f)
         val controls = buildList {
-            fun button(action: Action, at: Pt, radius: Float = M.controlRadius * fit.unit) {
-                add(Target(action, screen(at), radius, player.id, angle = angle))
+            fun button(action: Action, at: Pt) {
+                add(
+                    Target(action, screen(at), M.controlRadius * fit.unit, player.id, angle = angle)
+                )
             }
-            if (!playing) {
-                button(Action.ROTATE, fit.rotate)
-            }
-            val offset = M.signOffset * scale
+            if (!playing) button(Action.ROTATE, fit.rotate)
+            val offset = M.signOffset * fit.scale
             button(if (playing) Action.UP else Action.PRESET_UP, Pt(0f, -offset))
             button(if (playing) Action.DOWN else Action.PRESET_DOWN, Pt(0f, offset))
-            for (t in fit.tools.buttons) add(
-                t.copy(at = screen(fit.at + t.at * fit.unit), radius = t.radius * fit.unit)
-            )
+            for (t in fit.tools) add(t.copy(at = screen(t.at), radius = t.radius * fit.unit))
         }
-        return SeatLayout(center, M.scoreSize * scale, angle, controls)
+        return SeatLayout(center, M.scoreSize * fit.scale, angle, controls)
     }
 
-    // Choose an open endpoint on the same side of each moving obstacle as the closed
-    // button. Separation along a fixed axis then holds throughout linear interpolation.
-    private fun paths(
-        group: Group,
-        oldTools: List<Target>,
-        scale: Float,
-        unit: Float,
-    ): List<HalfPlane> = buildList {
+    // Preserve separation along a fixed axis while each tool and the number move linearly.
+    private fun paths(group: Group, scale: Float, unit: Float): List<HalfPlane> = buildList {
         val start = requireNotNull(closed)
         val r = M.controlRadius * unit
-        for ((i, tool) in group.buttons.withIndex()) {
-            val from = local(oldTools[i].at)
+        for (tool in group.buttons) {
+            val from =
+                local(
+                    start.controls
+                        .first { it.action == tool.action && it.commander == tool.commander }
+                        .at
+                )
             val offset = tool.at * unit
             fun avoid(old: Pt, end: Pt, radius: Float) {
                 val delta = from - old
@@ -100,89 +125,85 @@ internal class SeatPlacement(
     }
 
     private fun arrange(
-        groups: List<Group>,
+        crowns: List<Group>,
+        counter: Group,
         playing: Boolean,
         preservePaths: Boolean,
     ): Arrangement? {
-        // Keep controls at full size where possible. Narrow diagonal wedges can need
-        // a smaller cluster, especially with partners or a pinned counter.
         var best: Arrangement? = null
-        var bestCost = Float.POSITIVE_INFINITY
         var largestFit = 0f
-        val oldTools =
-            closed?.controls?.filter { it.action != Action.UP && it.action != Action.DOWN }
-        val preferred =
-            if (oldTools.isNullOrEmpty()) hub
-            else {
-                oldTools.map { local(it.at) }.reduce(Pt::plus) * (1f / oldTools.size)
-            }
         for (step in 36 downTo 1) {
-            // Keep the digits legible while making room for setup tools in the smallest wedges.
             val scale = max(.2f, step / 20f)
-            if (scale < largestFit * .55f) break
-            // If the full-size cluster only fits beyond the digits, also try a more compact row.
-            val unit = min(if (scale < largestFit * .85f) .85f else 1f, step / 20f + .24f)
+            if (scale < largestFit * .65f) break
+            val unit = min(1f, step / 20f + .24f)
             val margin = M.edgeMargin * unit / 2
+            val radius = M.minimumHitRadius * unit + margin
             val w = M.scoreHalfWidth * scale
             val h = M.signOffset * scale + M.controlRadius * unit
             val score = Obstacle(origin, h = h - w, clearance = w + margin)
             if (!room.fits(score, fixed)) continue
             val obstacles = fixed + score
-            val candidates = groups.mapNotNull { group ->
-                val gw = group.width * unit / 2
-                val gh = group.height * unit / 2
-                val limits =
-                    if (preservePaths) paths(group, requireNotNull(oldTools), scale, unit)
-                    else emptyList()
-                val at =
-                    room.nearest(preferred, gw + margin, gh + margin, obstacles, limits)
-                        ?: return@mapNotNull null
+            fun place(group: Group, outer: Boolean, occupied: List<Obstacle>): Pt? =
+                room.radial(
+                    hub,
+                    axis,
+                    rim,
+                    outer,
+                    group.w * unit,
+                    group.h * unit,
+                    radius,
+                    occupied,
+                    if (preservePaths) paths(group, scale, unit) else emptyList(),
+                )
+            val far = place(counter, true, obstacles) ?: continue
+            val occupied = obstacles + Obstacle(far, counter.w * unit, counter.h * unit, radius)
+            for (group in crowns) {
+                val near =
+                    if (group.buttons.isEmpty()) hub else place(group, false, occupied) ?: continue
                 val rotate =
                     if (playing) origin
                     else {
-                        val occupied = obstacles + Obstacle(at, gw, gh, margin)
-                        val r = M.minimumHitRadius * unit + margin
+                        val taken =
+                            if (group.buttons.isEmpty()) occupied
+                            else occupied + Obstacle(near, group.w * unit, group.h * unit, radius)
                         listOf(1f, -1f)
                             .mapNotNull { side ->
-                                val preferred = Pt(side * (w + r + margin), 0f)
-                                room.nearest(preferred, r, r, occupied)?.let {
+                                val preferred = Pt(side * (w + radius + margin), 0f)
+                                room.nearest(preferred, radius, radius, taken)?.let {
                                     it to (it - preferred).length()
                                 }
                             }
                             .minByOrNull { it.second }
-                            ?.first ?: return@mapNotNull null
+                            ?.first ?: continue
                     }
-                Arrangement(scale, unit, group, at, rotate)
+                if (largestFit == 0f) largestFit = scale
+                // Allow a small reduction in type size when it brings a tool back onto the ray.
+                val cost =
+                    (near - hub).length() +
+                        (far - rim).length() +
+                        1.7f * lateral(near) +
+                        lateral(far) - scale * M.scoreSize * 3f
+                if (best == null || cost < best.cost) {
+                    val buttons =
+                        group.buttons.map { it.copy(at = near + it.at * unit) } +
+                            counter.buttons.single().copy(at = far)
+                    best = Arrangement(scale, unit, buttons, rotate, cost)
+                }
             }
-            val candidate =
-                candidates.minByOrNull { c ->
-                    if (oldTools == null) (c.at - hub).length()
-                    else
-                        c.tools.buttons.indices
-                            .sumOf { i ->
-                                (c.at + c.tools.buttons[i].at * c.unit - local(oldTools[i].at))
-                                    .length()
-                                    .toDouble()
-                            }
-                            .toFloat() / oldTools.size
-                } ?: continue
-            // Trade a little type size for keeping the tools on the inner side of the
-            // number. Stop as soon as they fit there, to keep divider drags inexpensive.
-            if (best == null) largestFit = scale
-            val distance = (candidate.at - preferred).length()
-            val cost = distance - scale * M.scoreSize * 2f
-            if (cost < bestCost) {
-                bestCost = cost
-                best = candidate
-            }
-            if (distance < hub.length() * .78f) break
+            if (best != null && best.tools.all { lateral(it.at) <= M.controlStep }) break
         }
         return best
     }
 
-    private fun toolGroups(playing: Boolean): List<Group> {
-        fun tool(action: Action, commander: Int = -1, caption: String = "") =
-            Target(action, origin, M.controlRadius, player.id, commander, angle, caption)
+    private fun lateral(p: Pt): Float {
+        val d = p - hub
+        return abs(d.x * axis.y - d.y * axis.x)
+    }
+
+    private fun tool(action: Action, commander: Int = -1, caption: String = "") =
+        Target(action, origin, M.controlRadius, player.id, commander, angle, caption)
+
+    private fun crownGroups(playing: Boolean): List<Group> {
         val crowns = player.commanders
         val row = buildList {
             if (!playing) {
@@ -201,50 +222,18 @@ internal class SeatPlacement(
                 if (crowns.size > 2) add(tool(Action.COMMANDERS, caption = "+"))
             }
         }
-        val badge =
-            player.visibleCounter
-                ?.let { CounterCatalog.resolve(it).badge(player.counters.getValue(it)) }
-                .orEmpty()
-        val counters = tool(Action.COUNTERS, caption = badge)
-        val width = if (badge.isEmpty()) M.controlStep else M.counterWidth
-        val span = row.size * M.controlStep
-        fun crownsAt(x: Float, y: Float) = row.mapIndexed { i, t ->
-            t.copy(at = Pt(x + (i + .5f) * M.controlStep, y))
-        }
-        return buildList {
-            val total = span + width
-            add(
-                Group(
-                    crownsAt(-total / 2, 0f) + counters.copy(at = Pt(span / 2, 0f)),
-                    total,
-                    M.controlStep,
-                )
-            )
-            if (row.size > 1) {
-                // A column fits the point of a narrow slice. Keep glyphs facing the player.
-                val column = row.mapIndexed { i, t ->
-                    t.copy(at = Pt(0f, span / 2 - (i + 1) * M.controlStep))
-                }
-                add(
-                    Group(
-                        column + counters.copy(at = Pt(0f, span / 2)),
-                        width,
-                        span + M.controlStep,
-                    )
-                )
-            }
-            if (row.isNotEmpty())
-                for (side in listOf(1f, -1f)) {
-                    val dy = side * M.controlStep / 2
-                    add(
-                        Group(
-                            crownsAt(-span / 2, -dy) + counters.copy(at = Pt(0f, dy)),
-                            max(span, width),
-                            2 * M.controlStep,
-                        )
-                    )
-                }
-        }
+        if (row.size <= 1) return listOf(Group(row))
+        val span = (row.size - 1) * M.controlStep / 2
+        return listOf(
+            Group(
+                row.mapIndexed { i, t -> t.copy(at = Pt(i * M.controlStep - span, 0f)) },
+                w = span,
+            ),
+            Group(
+                row.mapIndexed { i, t -> t.copy(at = Pt(0f, span - i * M.controlStep)) },
+                h = span,
+            ),
+        )
     }
 }
 
@@ -260,7 +249,7 @@ internal class RingPlacement(
     private val inner: Float,
     private val outer: Float,
 ) {
-    private val room = Placement(board.sectors[index].polygon)
+    private val room = Placement(board.sectors[index].polygon, board.cornerLimits { it })
     private val parts =
         start.controls.map {
             Obstacle(
@@ -271,9 +260,9 @@ internal class RingPlacement(
             )
         } + Obstacle(start.number, clearance = start.size * M.scoreHalfWidth / M.scoreSize)
 
-    fun fit(centered: SeatLayout): SeatLayout {
+    fun fit(centered: SeatLayout, minimumSize: Float = 60f): SeatLayout {
         val safe = clears(centered)
-        if (safe && centered.size >= 60f) return centered
+        if (safe && centered.size >= minimumSize) return centered
         var best: SeatLayout? = if (safe) centered else null
         fun quality(end: SeatLayout) = end.size - (end.number - centered.number).length() * .07f
         for (step in (if (start.size < 42f) 14 else 10) downTo 5) {

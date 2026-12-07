@@ -5,6 +5,9 @@ package dev.boomgar.lifetap
  * file free of Android types so hit testing and placement can run on the JVM.
  */
 internal object TableMetrics {
+    const val pillInset = 1f
+    const val pillRoundness = 1f
+    const val damageGap = 52f
     const val controlRadius = 21f
     const val controlStep = 44f
     const val minimumHitRadius = 22f
@@ -26,4 +29,6 @@ internal object TableMetrics {
     const val dividerPosition = .66f
     const val cameraY = 18f
     const val cameraClearance = 24f
+    // Trim both edges by this much where a rounded screen cuts across the corner.
+    const val cornerInset = 36f
 }

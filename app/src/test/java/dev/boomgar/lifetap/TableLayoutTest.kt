@@ -47,24 +47,52 @@ class TableLayoutTest {
     }
 
     @Test
-    fun toolsStayNearTheHubOnTheTAndDefaultBoards() {
+    fun crownsSitInsideTheTotalsAndCountersSitOutsideOnDefaultAndTBoards() {
         for (game in (2..6).map { Game.create(it) } + pixelTable()) {
             for (phase in listOf(game, game.start())) {
                 val table = TableLayout(phase, 448f, 997f)
                 val hub = table.board.center
                 for (seat in table.seats) {
-                    val tools =
-                        seat.controls.filter {
-                            it.action in setOf(Action.COMMANDERS, Action.CROWN, Action.COUNTERS)
+                    val crown =
+                        seat.controls.single {
+                            it.action == Action.COMMANDERS || it.action == Action.CROWN
                         }
-                    val middle = tools.map { it.at }.reduce(Pt::plus) * (1f / tools.size)
-                    // The long side of a T has its number directly beside the hub.
-                    // Allow the tools one extra button width to flank it.
+                    val counter = seat.controls.single { it.action == Action.COUNTERS }
+                    val distance = (seat.number - hub).length()
                     assertTrue(
-                        "Tools at $middle, number at ${seat.number}, rays ${table.board.angles}",
-                        (middle - hub).length() <
-                            (seat.number - hub).length() + TableMetrics.controlStep,
+                        "$crown on ${table.board.angles}",
+                        (crown.at - hub).length() < distance,
                     )
+                    assertTrue(
+                        "$counter on ${table.board.angles}",
+                        (counter.at - hub).length() > distance,
+                    )
+                    assertTrue(
+                        (counter.at - Pt(hub.x, TableMetrics.cameraY)).length() >=
+                            TableMetrics.cameraClearance + counter.radius
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun partnersAndCountersStayOnTheCenterlineWhenItIsClear() {
+        for (n in listOf(2, 4)) {
+            val game = Game.create(n).addCommander(1)
+            for (phase in listOf(game, game.start())) {
+                val table = TableLayout(phase, 448f, 997f)
+                val hub = table.board.center
+                for (seat in table.seats) {
+                    val crowns =
+                        seat.controls.filter {
+                            it.action == Action.CROWN || it.action == Action.COMMANDERS
+                        }
+                    val middle = crowns.map { it.at }.reduce(Pt::plus) * (1f / crowns.size)
+                    val counter = seat.controls.single { it.action == Action.COUNTERS }
+                    val direction = (seat.number - hub).angle()
+                    assertEquals(0f, (middle - hub).rotate(-direction).y, .01f)
+                    assertEquals(0f, (counter.at - hub).rotate(-direction).y, .01f)
                 }
             }
         }
@@ -144,9 +172,7 @@ class TableLayoutTest {
         assertEquals(Action.PENCIL, table.hit(center - Pt(99f, 0f)).action)
         assertEquals(Action.MENU, table.hit(center + Pt(0f, 99f)).action)
         assertEquals(Action.DICE, table.hit(center - Pt(0f, 99f)).action)
-        assertNull(table.dropRecipient(rim))
         val outside = center + Pt(150f, 0f)
-        assertNotNull(table.dropRecipient(outside))
         assertNotEquals(Action.BACKGROUND, table.hit(outside).action)
     }
 
@@ -228,7 +254,6 @@ class TableLayoutTest {
                 val rim = direction(degrees) * (table.outerRadius - 1f)
                 assertEquals(yes, table.hit(center + rim).action)
                 assertEquals(Action.CANCEL, table.hit(center - rim).action)
-                assertNull(table.dropRecipient(center + rim))
             }
         }
         val inactive =
@@ -256,7 +281,7 @@ class TableLayoutTest {
                 outer = Action.DICE,
                 outerProgress = 1f,
             )
-        val rolled = TableLayout(game, 448f, 997f, dice, 1f, Action.DICE, 1f, mapOf(20 to 17))
+        val rolled = TableLayout(game, 448f, 997f, dice, 1f, Action.DICE, 1f, DieResult(20, 17))
         assertEquals(listOf(2, 4, 6, 8, 10, 12, 20, 100), dice.outerButtons.map { it.sides })
         checkTargets(dice)
         dice.seats.indices.forEach { assertSame(dice.seats[it], rolled.seats[it]) }

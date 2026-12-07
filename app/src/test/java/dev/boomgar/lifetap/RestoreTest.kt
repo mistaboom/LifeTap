@@ -74,6 +74,45 @@ class RestoreTest {
     }
 
     @Test
+    fun backLeavesCommanderModeAndDamageSurvivesReopeningWithOriginalFacing() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("table", Context.MODE_PRIVATE)
+        val initial = Game.create(2).start().dismissOpeningRoll()
+        prefs.edit().putString("game", initial.encode()).commit()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val clock = shadowOf(Looper.getMainLooper())
+        clock.idle()
+        val view = requireNotNull(table(controller.get().window.decorView))
+        val density = view.resources.displayMetrics.density
+        val commander = initial.players.first().commanders.single().id
+        val linked =
+            TableLayout(
+                initial,
+                view.width / density,
+                view.height / density,
+                damageCommander = commander,
+                damageProgress = 1f,
+            )
+        tap(view, requireNotNull(linked.damageSource).at)
+        clock.idleFor(500, TimeUnit.MILLISECONDS)
+        val down = linked.targets.single { it.action == Action.DOWN }.at
+        tap(view, down)
+        val damaged = initial.adjustCommanderLife(commander, 2, -1)
+        fun saved() = Game.decode(requireNotNull(prefs.getString("game", null)))
+        assertEquals(damaged, saved())
+        controller.get().onBackPressedDispatcher.onBackPressed()
+        clock.idleFor(500, TimeUnit.MILLISECONDS)
+        // The same spot is now above this player's own number.
+        tap(view, down)
+        assertEquals(damaged.adjustLife(2, 1), saved())
+        controller.recreate()
+        clock.idle()
+        tap(requireNotNull(table(controller.get().window.decorView)), down)
+        assertEquals(damaged.adjustLife(2, 2), saved())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun activityRestoresAndContinuesTheSameGame() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("table", Context.MODE_PRIVATE)

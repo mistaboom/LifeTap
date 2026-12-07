@@ -70,6 +70,14 @@ internal class TableAccessibility(
             return
         }
         val game = layout.game
+        val source = layout.damageSource
+        val damage = source?.let { crown ->
+            game.players
+                .first { it.id == crown.id }
+                .commanders
+                .first { it.id == crown.commander }
+                .damage[t.id] ?: 0
+        }
         val p = game.players.find { it.id == t.id }
         val prefix = if (p == null) "" else game.label(t.id) + ", " + p.life + " life. "
         node.contentDescription =
@@ -96,13 +104,17 @@ internal class TableAccessibility(
                     Action.RESTART -> "Restart game"
                     Action.CONFIRM -> "Confirm restart. Reset the game and roll for first player"
                     Action.CANCEL -> "Cancel"
-                    Action.EDIT_LAYOUT -> "Confirm edit layout and keep game totals"
+                    Action.EDIT_LAYOUT ->
+                        "Confirm edit layout. Reset game progress and roll again on Start"
                     Action.ROLL_DIE ->
-                        layout.rolls[t.sides]?.let {
-                            "D${t.sides}, rolled $it. Tap to roll again"
-                        } ?: "Roll D${t.sides}"
-                    Action.ADD -> "Insert player at divider " + (t.ray + 1)
-                    Action.REMOVE -> "Remove " + game.label(game.players[t.ray].id)
+                        layout.dieResult
+                            ?.takeIf { it.sides == t.sides }
+                            ?.value
+                            ?.let {
+                                "D${t.sides}, rolled $it. Tap to roll again"
+                            } ?: "Roll D${t.sides}"
+                    Action.ADD -> "Add a player"
+                    Action.REMOVE -> "Remove last player, " + game.label(game.players.last().id)
                     Action.DIVIDER -> "Divider"
                     Action.PRESET_UP -> "Next starting life for everyone"
                     Action.PRESET_DOWN -> "Previous starting life for everyone"
@@ -113,24 +125,36 @@ internal class TableAccessibility(
                         else "Remove commander"
                     Action.COMMANDERS ->
                         when {
-                            game.playing -> "Commanders"
+                            game.playing -> "Show next commanders"
                             p?.commanders?.size == 1 -> "Remove all commanders"
                             p?.commanders?.isEmpty() == true -> "Enable commanders for everyone"
                             else -> "Commanders"
                         }
-                    Action.CROWN -> "Commander " + t.caption
+                    Action.CROWN ->
+                        if (source != null) "Finish commander damage"
+                        else "Commander ${t.caption}. Tap to deal damage. Hold for tax and details."
                     Action.COUNTERS -> "Counters " + t.caption
-                    Action.UP -> "Gain one. Hold for ten."
-                    Action.DOWN -> "Lose one. Hold for ten."
+                    Action.UP ->
+                        if (source == null) "Gain one. Hold for ten."
+                        else
+                            "$damage damage from this commander. Restore one life and remove one damage. Hold for ten."
+                    Action.DOWN ->
+                        if (source == null) "Lose one. Hold for ten."
+                        else
+                            "$damage damage from this commander. Deal one damage and subtract one life. Hold for ten."
                 }
         node.className = "android.widget.Button"
         node.isEnabled = motion.wheel.enabled(t.action)
-        node.isSelected = t.action == motion.wheel.outer
+        node.isSelected = t.action == motion.wheel.outer || t == source
         node.isClickable = node.isEnabled
         if (node.isEnabled) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
         if (motion.roll != null || t.action == Action.ROLL_DIE)
             node.liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        if (t.action == Action.UP || t.action == Action.DOWN) {
+        if (
+            t.action == Action.UP ||
+                t.action == Action.DOWN ||
+                (t.action == Action.CROWN && source == null)
+        ) {
             node.isLongClickable = true
             node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
         }

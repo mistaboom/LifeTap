@@ -34,6 +34,9 @@ data class Player(
         get() = pinned?.takeIf { it in counters } ?: counters.keys.firstOrNull()
 }
 
+/** Counter choices can change during play, including removal of a configured counter. */
+@Serializable data class CounterSetup(val values: Map<String, Int>, val pinned: String?)
+
 @Serializable
 data class Game(
     val players: List<Player>,
@@ -50,14 +53,19 @@ data class Game(
     val openingRollNumber: Long = 0,
     /** Older games already finished their opening animation before this flag existed. */
     val showOpeningRoll: Boolean = false,
+    /** Null in setup and in older saves that predate recording the starting counters. */
+    private val setupCounters: Map<Int, CounterSetup>? = null,
 ) {
     val openingWinnerId: Int?
         get() = openingRoll.maxByOrNull { it.value }?.key
 
     fun start(random: Random = Random.Default): Game {
-        if (openingRoll.isNotEmpty()) return copy(playing = true)
+        if (playing && openingRoll.isNotEmpty()) return this
         return copy(
             playing = true,
+            setupCounters =
+                setupCounters
+                    ?: players.associate { it.id to CounterSetup(it.counters, it.pinned) },
             openingRoll = rollDistinct(players.map { it.id }, random),
             openingRollNumber = openingRollNumber + 1,
             showOpeningRoll = true,
@@ -66,19 +74,35 @@ data class Game(
 
     fun dismissOpeningRoll() = if (showOpeningRoll) copy(showOpeningRoll = false) else this
 
-    fun edit() = copy(playing = false, showOpeningRoll = false)
+    /** Return to the configured table and discard everything recorded during play. */
+    fun edit(): Game {
+        val layout = if (playing || openingRoll.isNotEmpty()) reset(editing = true) else this
+        return layout.withOrderedPalette()
+    }
+
+    /** Only the palette slot belongs here. The theme owns its color. */
+    private fun withOrderedPalette(): Game =
+        if (players.indices.all { players[it].color == it }) this
+        else copy(players = players.mapIndexed { index, player -> player.copy(color = index) })
 
     /** Preserve the layout, including which counters each seat has chosen to show. */
-    fun newGame() =
+    fun newGame() = reset(editing = false)
+
+    private fun reset(editing: Boolean) =
         copy(
+            playing = playing && !editing,
+            setupCounters = if (editing) null else setupCounters,
             openingRoll = emptyMap(),
             showOpeningRoll = false,
             players =
                 players.map { p ->
+                    // Older saves lack a baseline. Keep their counter types at zero.
+                    val configured = if (editing) setupCounters?.get(p.id) else null
                     p.copy(
                         life = startingLife,
                         commanders = p.commanders.map { Commander(it.id) },
-                        counters = p.counters.mapValues { 0 },
+                        counters = configured?.values ?: p.counters.mapValues { 0 },
+                        pinned = if (configured == null) p.pinned else configured.pinned,
                     )
                 },
         )
@@ -116,47 +140,46 @@ data class Game(
             )
         }
 
-    /** Insert before [index], or append when index equals the player count. */
-    fun addPlayer(index: Int, angles: List<Float> = emptyList()): Game {
-        if (players.size >= MAX_PLAYERS || index !in 0..players.size) return this
-        val color = (0 until MAX_PLAYERS).first { c -> players.none { it.color == c } }
+    /** Every divider changes the same roster, always at its end. */
+    fun addPlayer(): Game {
+        if (players.size >= MAX_PLAYERS) return this
         val commanders =
             if (players.any { it.commanders.isNotEmpty() }) {
                 listOf(Commander(nextId + 1))
             } else emptyList()
-        val added = Player(nextId, color, startingLife, commanders = commanders)
-        val seats = players.toMutableList().apply { add(index, added) }
-        return copy(nextId = nextId + 1 + commanders.size).arrange(seats, angles)
+        val added = Player(nextId, players.size, startingLife, commanders = commanders)
+        return copy(nextId = nextId + 1 + commanders.size).arrange(players + added)
     }
 
-    fun removePlayer(id: Int, angles: List<Float> = emptyList()): Game {
-        if (players.size <= MIN_PLAYERS || players.none { it.id == id }) return this
+    fun removePlayer(): Game {
+        if (players.size <= MIN_PLAYERS) return this
+        val id = players.last().id
         val seats =
-            players
-                .filterNot { it.id == id }
-                .map { p ->
-                    p.copy(commanders = p.commanders.map { it.copy(damage = it.damage - id) })
-                }
-        return arrange(seats, angles)
+            players.dropLast(1).map { p ->
+                p.copy(commanders = p.commanders.map { it.copy(damage = it.damage - id) })
+            }
+        return arrange(seats)
     }
 
-    private fun arrange(seats: List<Player>, rays: List<Float>): Game {
-        require(rays.isEmpty() || rays.size == seats.size)
+    private fun arrange(seats: List<Player>): Game {
         val oldFacing = defaultRotations(players.size)
         val newFacing = defaultRotations(seats.size)
         return copy(
-            angles = rays,
-            openingRoll = emptyMap(),
-            showOpeningRoll = false,
-            players =
-                seats.mapIndexed { i, p ->
-                    // Older saves lack rotationFixed. A nondefault angle was a manual edit.
-                    val oldIndex = players.indexOfFirst { it.id == p.id }
-                    val manual =
-                        p.rotationFixed || (oldIndex >= 0 && p.rotation != oldFacing[oldIndex])
-                    if (manual) p.copy(rotationFixed = true) else p.copy(rotation = newFacing[i])
-                },
-        )
+                angles = emptyList(),
+                openingRoll = emptyMap(),
+                showOpeningRoll = false,
+                players =
+                    seats.mapIndexed { i, p ->
+                        // Older saves lack rotationFixed. A nondefault angle was a manual edit.
+                        val manual =
+                            p.rotationFixed || (i < oldFacing.size && p.rotation != oldFacing[i])
+                        p.copy(
+                            rotation = if (manual) p.rotation else newFacing[i],
+                            rotationFixed = manual,
+                        )
+                    },
+            )
+            .withOrderedPalette()
     }
 
     fun addCommander(id: Int): Game {
@@ -225,6 +248,22 @@ data class Game(
         return if (subtractLife) result.adjustLife(targetId, -amount) else result
     }
 
+    /** Apply the same amount to life and commander damage with opposite signs, even at limits. */
+    fun adjustCommanderLife(commanderId: Int, targetId: Int, delta: Int): Game {
+        val recipient = players.find { it.id == targetId } ?: return this
+        val commander =
+            players.firstNotNullOfOrNull { owner ->
+                if (owner.id == targetId) null else owner.commanders.find { it.id == commanderId }
+            } ?: return this
+        val damage = commander.damage[targetId] ?: 0
+        val life = recipient.life.toLong()
+        val minimum = maxOf(Int.MIN_VALUE - life, damage.toLong() - Int.MAX_VALUE)
+        val maximum = minOf(Int.MAX_VALUE - life, damage.toLong())
+        val applied = delta.toLong().coerceIn(minimum, maximum).toInt()
+        if (applied == 0) return this
+        return setDamage(commanderId, targetId, damage - applied).adjustLife(targetId, applied)
+    }
+
     fun encode(): String = json.encodeToString(this)
 
     companion object {
@@ -259,21 +298,23 @@ data class Game(
             return Game(seats, angles, startingLife = startingLife)
         }
 
-        fun decode(text: String): Game =
-            json.decodeFromString<Game>(text).also { game ->
-                val seats = game.players
-                require(seats.size in MIN_PLAYERS..MAX_PLAYERS)
-                require(game.angles.isEmpty() || game.angles.size == seats.size)
-                require(game.angles.all { it.isFinite() })
-                val ids = seats.map { it.id } + seats.flatMap { p -> p.commanders.map { it.id } }
-                require(ids.distinct().size == ids.size && ids.all { it < game.nextId })
-                require(seats.all { it.commanders.isEmpty() == seats.first().commanders.isEmpty() })
-                if (game.openingRoll.isNotEmpty()) {
-                    require(game.openingRoll.keys == seats.map { it.id }.toSet())
-                    val rolls = game.openingRoll.values
-                    require(rolls.all { it in 1..20 } && rolls.distinct().size == seats.size)
-                }
+        fun decode(text: String): Game {
+            val game = json.decodeFromString<Game>(text)
+            val seats = game.players
+            require(seats.size in MIN_PLAYERS..MAX_PLAYERS)
+            require(game.angles.isEmpty() || game.angles.size == seats.size)
+            require(game.angles.all { it.isFinite() })
+            val ids = seats.map { it.id } + seats.flatMap { p -> p.commanders.map { it.id } }
+            require(ids.distinct().size == ids.size && ids.all { it < game.nextId })
+            require(seats.all { it.commanders.isEmpty() == seats.first().commanders.isEmpty() })
+            if (game.openingRoll.isNotEmpty()) {
+                require(game.openingRoll.keys == seats.map { it.id }.toSet())
+                val rolls = game.openingRoll.values
+                require(rolls.all { it in 1..20 } && rolls.distinct().size == seats.size)
             }
+            // Normalize older layouts only in setup. Never change seat colors mid-match.
+            return if (game.playing) game else game.edit()
+        }
     }
 }
 

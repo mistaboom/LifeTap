@@ -27,7 +27,7 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
     var outer: Action? = null
         private set
 
-    var rolls: Map<Int, Int> = emptyMap()
+    var dieResult: DieResult? = null
         private set
 
     /** Keep the selected icon bright. Only its own branch can accept input. */
@@ -68,7 +68,7 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
 
     fun roll(sides: Int) {
         if (!expanded(Action.DICE)) return
-        rolls = rolls + (sides to Dice.roll(sides))
+        dieResult = DieResult(sides, Dice.roll(sides))
         changed()
     }
 
@@ -93,7 +93,7 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
         val base = if (outer == Action.DISABLE) 0f else 1f
         if (depth <= base && destination <= base) {
             outer = null
-            rolls = emptyMap()
+            dieResult = null
         }
         if (depth == destination) changed() else host.invalidate()
     }

@@ -76,7 +76,7 @@ internal object LifeTapTheme {
 
     object Text {
         val face: Typeface by lazy { Typeface.create(Typeface.DEFAULT, 600, false) }
-        const val commandLimit = 17f
+        const val damage = 20f
         const val delta = 23f
         const val partner = 14f
         const val more = 24f
@@ -119,6 +119,15 @@ internal object LifeTapTheme {
         const val slashGap = 5.5f
     }
 
+    object Damage {
+        const val bridgeWidth = 4f
+        const val badgePosition = .60f
+        const val badgeRadius = 18f
+        const val badgePadding = 4f
+        const val branchStart = .25f
+        const val badgeStart = .60f
+    }
+
     object Roll {
         const val frames = 9
         const val firstFrameMs = 55L
@@ -135,8 +144,6 @@ internal object LifeTapTheme {
         val dark = 0xff15181d.toInt()
         val ivory = 0xfff7f5ee.toInt()
         const val gradientReach = 1.24f
-        const val highlight = 0x29ffffff
-        const val highlightStroke = 8f
         const val dividerStroke = 2.5f
         const val dividerBorder = 1f
         const val gripOffset = 48f
@@ -148,8 +155,6 @@ internal object LifeTapTheme {
         const val menuOutline = 0x65ffffff
         const val menuOutlineWidth = 1.3f
         const val startOutlineWidth = 5f
-        const val ghostRadius = 27f
-        const val ghostScale = 1.25f
         const val signOpacity = 188
         const val rotationOpacity = 205
         const val disabledCrownOpacity = 130
@@ -165,9 +170,9 @@ internal object LifeTapTheme {
         /** 0 leaves the seat unchanged. 1 makes the controls' background opaque black. */
         const val darkness = .20f
         val fill = (darkness.coerceIn(0f, 1f) * 255f).roundToInt() shl 24
-        const val inset = 1f
+        const val inset = TableMetrics.pillInset
         const val radius = TableMetrics.controlRadius - inset
         const val scorePadding = 10f
-        const val roundness = 1f
+        const val roundness = TableMetrics.pillRoundness
     }
 }

@@ -24,7 +24,7 @@ class RoundedOutlineTest {
     private val table = TableLayout(game, 448f, 997f)
     private val painter = TablePainter()
 
-    private fun render(radii: FloatArray?, recipient: Int? = null): Bitmap {
+    private fun render(radii: FloatArray?, winner: Int = 3): Bitmap {
         val w = table.board.width
         val h = table.board.height
         val bitmap =
@@ -46,10 +46,8 @@ class RoundedOutlineTest {
         painter.draw(
             canvas,
             table,
-            recipient?.let { table.seat(it).number },
-            recipient?.let { game.players.last().commanders.first().id },
             emptyMap(),
-            if (recipient == null) RollFrame(mapOf(1 to 6, 2 to 11, 3 to 19), 3) else null,
+            RollFrame(mapOf(1 to 6, 2 to 11, 3 to 12) + (winner to 19), winner),
             radii,
         )
         return bitmap
@@ -59,7 +57,7 @@ class RoundedOutlineTest {
         getPixel((x * pixelsPerDp).roundToInt(), (y * pixelsPerDp).roundToInt())
 
     private fun Bitmap.assertArc(cx: Float, cy: Float, radius: Float, start: Int, color: Int) {
-        // Both highlights have at least 4 dp of visible stroke inside the physical edge.
+        // The highlight has at least 4 dp of visible stroke inside the physical edge.
         for (degree in start..start + 90) {
             val angle = Math.toRadians(degree.toDouble())
             fun sample(inset: Float) =
@@ -70,6 +68,33 @@ class RoundedOutlineTest {
             assertEquals("Broken outline at $degree degrees", color, sample(2f))
             assertNotEquals("Outline too thick at $degree degrees", color, sample(8f))
         }
+    }
+
+    @Test
+    fun sixHasASeparateUnderlineOnlyDuringOrdinaryPlay() {
+        val playing =
+            dev.boomgar.lifetap.model.Game.create(2, startingLife = 6).copy(playing = true)
+        val layout = TableLayout(playing, 448f, 997f)
+        val seat = layout.seats.last() // Upright, so the underline is a separate horizontal band.
+        fun bands(roll: RollFrame?, ink: Int): Int {
+            val image = Bitmap.createBitmap(448, 997, Bitmap.Config.ARGB_8888)
+            painter.draw(Canvas(image), layout, emptyMap(), roll)
+            val x = seat.number.x.roundToInt()
+            val y = seat.number.y.roundToInt()
+            // Stop above the FIRST badge, which begins at 0.51 times the text size.
+            val half = (seat.size * .49f).roundToInt()
+            val rows =
+                (y - half..y + half).map { row ->
+                    (x - half..x + half).any { col -> image.getPixel(col, row) == ink }
+                }
+            image.recycle()
+            return rows.zipWithNext().count { (a, b) -> !a && b }
+        }
+        val ink = playing.players.last().tint.ink
+        val values = mapOf(1 to 3, 2 to 6)
+        assertEquals(2, bands(null, ink))
+        assertEquals(1, bands(RollFrame(values, null), ink))
+        assertEquals(1, bands(RollFrame(values, 2), LifeTapTheme.Board.ivory))
     }
 
     @Test
@@ -87,25 +112,25 @@ class RoundedOutlineTest {
     }
 
     @Test
-    fun commanderTargetUsesTheCorrectRadiusForEachRightCorner() {
+    fun winnerUsesTheCorrectRadiusForEachRightCorner() {
         val bottom = 29f
         val radii = floatArrayOf(0f, 0f, radius, radius, bottom, bottom, 0f, 0f)
-        val topImage = render(radii, recipient = 1)
+        val topImage = render(radii, winner = 1)
         topImage.assertArc(
             table.board.width - radius,
             radius,
             radius,
             270,
-            game.players[0].tint.ink,
+            LifeTapTheme.Board.ivory,
         )
         topImage.recycle()
-        val bottomImage = render(radii, recipient = 2)
+        val bottomImage = render(radii, winner = 2)
         bottomImage.assertArc(
             table.board.width - bottom,
             table.board.height - bottom,
             bottom,
             0,
-            game.players[1].tint.ink,
+            LifeTapTheme.Board.ivory,
         )
         bottomImage.recycle()
     }

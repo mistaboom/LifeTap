@@ -17,6 +17,7 @@ internal class TableMotion(private val host: View, initial: Game, private val ch
         private set
 
     val wheel = RadialMenu(host, changed)
+    val damage = CommanderMode(host, changed)
 
     fun sync(game: Game) {
         if (!game.playing) {
@@ -66,6 +67,7 @@ internal class TableMotion(private val host: View, initial: Game, private val ch
 
     fun reset() {
         wheel.reset()
+        damage.reset()
         if (result == null) return
         host.removeCallbacks(advance)
         result = null

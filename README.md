@@ -7,24 +7,29 @@ An offline Android life counter for two to six people sharing a phone. Each play
 - Use **+** and **−** on any life total to step through **20, 25, 30, 40, and 60** for the whole table. These buttons stay visible throughout setup.
 - Tap the rotation arrow for a 45° turn. Drag the arrow around the number for 15° steps.
 - Drag a dividing line or its buttons to resize the slices. The line snaps into place. With two seats, the whole dividing line rotates together.
-- Tap **+** on a divider to insert a seat. **−** immediately removes the seat clockwise from that divider. The dividers rebalance and each remaining seat keeps its manually chosen orientation.
-- Each number follows the center of its slice. The crown and counters sit together near the central corner. On a straight edge, they use the nearest available space beside the center.
+- Every divider has the same **+** and **−** actions. Adding a player appends the next seat and theme color. Removing a player drops the last seat and color. The dividers rebalance and the remaining seats keep their manually chosen orientations.
+- Each number follows the center of its slice. The crown sits toward the hub and the counters toward the outer edge, along the line through the middle of the slice. They shift when needed to clear other controls, rounded corners, or the camera.
 - Use the buttons beside a crown to add or remove commanders. Partners belong to that seat. Tapping the last crown or its minus opens a confirmation ring. The green check removes all commanders, damage and tax for the table. The red × cancels.
-- Tap **Start** to lock the layout and roll for first player. Each seat gets a different d20 value. The highest roll gets a **FIRST** badge and an outline that follows the screen corners. Tap during the animation to reveal the result early. The result stays visible, even after reopening the app, until someone taps to dismiss it. That tap leaves life totals unchanged.
+- Tap **Start** to lock the layout and roll for first player. Each seat gets a different d20 value, facing that player without an underline. The highest roll gets a **FIRST** badge and an outline that follows the screen corners. Tap during the animation to reveal the result early. The result stays visible, even after reopening the app, until someone taps to dismiss it. That tap leaves life totals unchanged.
 
 ## Play
 
 Tap above your total to gain one life or below it to lose one. Directions follow your number’s orientation. Hold to change life by ten repeatedly. Zero and negative totals stay editable.
 
-Drag a crown onto a recipient to record commander combat damage. While dragging, each seat shows the damage it has taken from that commander. Tap a crown to track casts, check tax, or correct a damage total.
+Tap your crown to deal commander damage. The center button shrinks away and lines connect your crown to the other life totals. Their numbers and tap directions turn to face you. The small number on each line shows how much damage that commander has dealt to that player.
+
+- Tap the lower half of a linked pill (**−**) to lower life and add one commander damage. Tap the upper half (**+**) to restore life and subtract damage, down to zero damage. Hold either direction for tens.
+- Tap your crown or your own slice to finish. Android Back also works. Everyone’s original orientation returns.
+- Partners track damage independently. With more than two commanders, tap **+** beside the crowns to cycle through them.
+- Hold a crown during normal play to open its existing tax, cast and damage correction controls.
 
 Tap the stacked layers to add, pin, or adjust counters. The app saves the current table locally and keeps the screen awake while open.
 
 Tap the center button to expand the radial menu. Totals and controls move aside as each ring opens. The selected icon stays bright and the other actions dim. The center **×** and Android Back close one ring at a time. Tap outside to close both.
 
-- **Dice** offers d2, d4, d6, d8, d10, d12, d20 and d100. Tap a die to replace its label with the result. Tap again to reroll. Each result stays until you close the dice ring. An underline marks the bottom of numbers that can be misread upside down.
+- **Dice** offers d2, d4, d6, d8, d10, d12, d20 and d100. Tap a die to replace its label with the result. Tap again to reroll. Only the last die shows a result. Rolling another die restores the previous label. Closing the ring clears the result. An underline marks the bottom of numbers that can be misread upside down.
 - **Restart** resets life, counters, commander damage and tax, then rolls for first player again.
-- **Pencil** returns to setup with the current game intact. Editing the same seats keeps the original opening roll.
+- **Pencil** discards game progress and returns to the configured layout, starting life, partners and starting counters. Start rolls again, even with the same seats. Older saves lack the original counter configuration, so editing those games keeps their current counter types at zero.
 - **Menu** is reserved for future settings.
 
 Restart and Pencil both ask for confirmation on the outer ring. Tap the green check to proceed or the red × to cancel.
@@ -45,10 +50,11 @@ On a filesystem without executable permissions, use `bash gradlew` in place of `
 - `model` contains immutable game state, transitions, and serialization.
 - `geometry` handles radial partitions, snapping, and fitting rotated controls into a slice.
 - `SeatPlacement` arranges each seat. `TableLayout` shares the resulting positions across drawing, touch handling, and accessibility.
-- `LifeTapTheme` defines the table palette, typography, dialog styles, and control surfaces. Change `LifeTapTheme.Pill.darkness` to darken or lighten the shared pills. `TableMetrics` holds dimensions shared by the renderer and the Android-independent layout code.
+- `LifeTapTheme` defines the table palette, typography, dialog styles, and control surfaces. A table with N seats uses the first N palette entries in order. Change `LifeTapTheme.Pill.darkness` to darken or lighten the shared pills. `TableMetrics` holds dimensions shared by the renderer and the Android-independent layout code.
 - `TableCommands` maps taps, holds, and drags to game updates or editor requests. It runs without an Android device.
 - `TableView` handles Android pointers, timing, and haptics. `TablePainter` renders the board.
-- `RadialMenu` manages the rings, their animation and temporary dice results. `TableMotion` presents the opening roll. Only the final opening roll is saved.
+- `CommanderMode` handles the temporary crown selection and animation. `CommanderLayout` rotates and fits the linked totals and tap targets.
+- `RadialMenu` manages the rings, their animation and the temporary die result. `TableMotion` presents the opening roll. Only the final opening roll is saved.
 - `TableDialog` routes requests to the Compose editors in `dialog`, which share input controls.
 - `MainActivity` owns the current game. `GameStore` reads and writes the local save.
 

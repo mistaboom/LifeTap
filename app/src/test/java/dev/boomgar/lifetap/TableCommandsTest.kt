@@ -86,19 +86,20 @@ class TableCommandsTest {
         game = game.start().dismissOpeningRoll()
         assertFalse(commands.needsDisableConfirmation(crown))
         commands.activate(crown)
-        assertEquals(Panel.Commanders(crown.id), panel)
+        assertNull(panel)
     }
 
     @Test
-    fun editingAndResumingPreserveScoresCountersAndOpeningRoll() {
+    fun editingResetsProgressAndStartRollsAgain() {
         game = game.start().dismissOpeningRoll().adjustLife(1, -40).setCounter(2, "Poison", 3)
         val prior = game
         activate(Action.EDIT_LAYOUT)
-        assertEquals(prior.copy(playing = false), game)
+        assertFalse(game.playing)
+        assertEquals(Game.create(2).players, game.players)
+        assertTrue(game.openingRoll.isEmpty())
         activate(Action.HUB)
-        assertEquals(prior, game)
-        assertFalse(game.showOpeningRoll)
-        assertEquals(1, game.adjustLife(1, 1).players.first().life)
+        assertEquals(prior.openingRollNumber + 1, game.openingRollNumber)
+        assertTrue(game.showOpeningRoll)
         assertNull(panel)
     }
 
@@ -167,12 +168,34 @@ class TableCommandsTest {
         for (ray in players.indices) {
             commands.activate(layout().dividers.first { it.action == Action.ADD && it.ray == ray })
             assertEquals(3, game.players.size)
-            assertFalse(game.players[ray].id in players.map { it.id })
+            assertFalse(game.players.last().id in players.map { it.id })
             commands.activate(
                 layout().dividers.first { it.action == Action.REMOVE && it.ray == ray }
             )
             assertNull(panel)
             assertEquals(players, game.players)
+        }
+    }
+
+    @Test
+    fun everyDividerGivesTheSameRosterAndPaletteForEachCount() {
+        for (count in 2..6) {
+            val initial = Game.create(count).update(1) { it.withRotation(45) }.addCommander(1)
+            for (action in listOf(Action.ADD, Action.REMOVE)) {
+                game = initial
+                val buttons = layout().dividers.filter { it.action == action }
+                val results = buttons.map { button ->
+                    game = initial
+                    commands.activate(button)
+                    assertEquals(game.players.indices.toList(), game.players.map { it.color })
+                    assertEquals(initial.players.first(), game.players.first())
+                    game
+                }
+                if (buttons.isNotEmpty()) {
+                    assertEquals(count, results.size)
+                    assertEquals(1, results.distinct().size)
+                }
+            }
         }
     }
 
@@ -189,18 +212,19 @@ class TableCommandsTest {
     }
 
     @Test
-    fun highlightAndDropAgreeEvenAtTheHubAndOutsideTheBoard() {
+    fun damageAdjustmentsOnlyReportTheLifeActuallyRestored() {
         game = game.start().dismissOpeningRoll()
-        val board = layout()
         val commander = game.players.first().commanders.single().id
-        for (point in listOf(board.hub.at, Pt(-2f, 30f), Pt(200f, 920f))) {
-            assertNull(board.dropRecipient(point))
-            commands.drop(board, commander, point)
-            assertNull(panel)
-        }
-        val point = board.seats.last().number
-        commands.drop(board, commander, point)
-        assertEquals(Panel.Damage(commander, requireNotNull(board.dropRecipient(point))), panel)
+        val board = TableLayout(game, 412f, 916f, damageCommander = commander, damageProgress = 1f)
+        val up = board.targets.single { it.action == Action.UP }
+        val down = board.targets.single { it.action == Action.DOWN }
+        commands.activate(down)
+        commands.activate(up, held = true)
+        commands.activate(up)
+        assertEquals(listOf(2 to -1, 2 to 1), changes)
+        assertEquals(40, game.players.last().life)
+        assertTrue(game.players.first().commanders.single().damage.isEmpty())
+        assertNull(panel)
     }
 
     @Test

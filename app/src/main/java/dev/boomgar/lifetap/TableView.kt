@@ -27,19 +27,19 @@ internal class TableView(
     private val motion = TableMotion(this, current(), ::motionChanged)
     private val wheel = motion.wheel
     private var blocked = false
-    private var ghost: Pt? = null
-    private var crown: Int? = null
+    private val damage = motion.damage
     private val commands = TableCommands(current, change, show, ::tick, ::showDelta)
     private val accessibility = TableAccessibility(this, density, ::scene, motion, ::activate)
     private val back =
         object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                wheel.back()
+                cancelTouches()
+                if (damage.active) damage.close() else wheel.back()
             }
         }
 
     private fun motionChanged() {
-        back.isEnabled = wheel.open
+        back.isEnabled = wheel.open || damage.active
         accessibility.invalidateRoot()
         invalidate()
     }
@@ -72,7 +72,10 @@ internal class TableView(
                 it.menuProgress == wheel.progress &&
                 it.outer == wheel.outer &&
                 it.outerProgress == wheel.outerProgress &&
-                it.rolls == wheel.rolls
+                it.dieResult == wheel.dieResult &&
+                it.damageCommander == damage.commander &&
+                it.damageProgress == damage.progress &&
+                it.partnerOffsets == damage.offsets
         }
             ?: TableLayout(
                     game,
@@ -82,7 +85,10 @@ internal class TableView(
                     wheel.progress,
                     wheel.outer,
                     wheel.outerProgress,
-                    wheel.rolls,
+                    wheel.dieResult,
+                    damage.commander,
+                    damage.progress,
+                    damage.offsets,
                 )
                 .also { cached = it }
     }
@@ -122,17 +128,21 @@ internal class TableView(
             painter.draw(
                 canvas,
                 scene(),
-                ghost,
-                crown,
                 deltas,
                 motion.roll,
-                if (motion.roll?.winner != null || ghost != null) screenCorners() else null,
+                if (motion.roll?.winner != null) screenCorners() else null,
             )
         }
     }
 
     private fun tick() {
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    private fun clearDeltas() {
+        clearDelta.values.forEach(::removeCallbacks)
+        clearDelta.clear()
+        deltas.clear()
     }
 
     private fun showDelta(id: Int, delta: Int) {
@@ -164,7 +174,18 @@ internal class TableView(
             return
         }
         if (!wheel.enabled(t.action)) return
+        if (damage.commander != null && !damage.active) return
+        if (t.action in lifeActions && t.commander != (damage.commander ?: -1)) return
         when {
+            t.action == Action.CROWN && damage.active -> damage.close()
+            t.action == Action.CROWN && !held -> {
+                clearDeltas()
+                damage.open(t.commander)
+                tick()
+            }
+            t.action == Action.COMMANDERS && current().playing -> {
+                damage.nextPair(t.id, current().players.first { it.id == t.id }.commanders.size)
+            }
             t.action == Action.HUB && wheel.outer == Action.DISABLE -> wheel.close()
             t.action == Action.HUB && current().playing -> wheel.toggle()
             commands.needsDisableConfirmation(t) -> wheel.confirmDisable()
@@ -188,6 +209,7 @@ internal class TableView(
     }
 
     private fun down(id: Int, point: Pt) {
+        if (damage.commander != null && !damage.active) return
         val layout = scene()
         // Wait for release so dragging or cancelling a touch cannot dismiss the roll.
         // Consume outside taps so closing either ring cannot change the game.
@@ -206,14 +228,14 @@ internal class TableView(
             return
         val press = Press(point, layout, t)
         presses[id] = press
-        if (t.action in lifeActions) {
+        if (t.action in lifeActions || (t.action == Action.CROWN && !damage.active)) {
             val task =
                 object : Runnable {
                     override fun run() {
                         if (presses[id] !== press || press.moved || blocked) return
                         press.held = true
-                        commands.activate(t, held = true)
-                        postDelayed(this, 520)
+                        activate(t, held = true)
+                        if (t.action in lifeActions && presses[id] === press) postDelayed(this, 520)
                     }
                 }
             press.timer = task
@@ -230,10 +252,7 @@ internal class TableView(
             if (next.id == t.id && next.action == t.action) return
         }
         press.moved = true
-        if (t.action == Action.CROWN) {
-            ghost = point
-            crown = t.commander
-        } else commands.arrange(initial, t, press.start, point)
+        commands.arrange(initial, t, press.start, point)
         invalidate()
     }
 
@@ -251,20 +270,13 @@ internal class TableView(
                 t.action == Action.CONFIRM_DISABLE) && scene().hit(point).action != t.action
         )
             return
-        if (!cancelled && !press.held) {
-            if (!press.moved) activate(t)
-            else if (t.action == Action.CROWN) commands.drop(press.layout, t.commander, point)
-        }
-        ghost = null
-        crown = null
+        if (!cancelled && !press.held && !press.moved) activate(t)
         invalidate()
     }
 
     private fun cancelTouches() {
         presses.values.forEach { it.timer?.let(::removeCallbacks) }
         presses.clear()
-        ghost = null
-        crown = null
         invalidate()
     }
 
@@ -283,9 +295,7 @@ internal class TableView(
         back.remove()
         motion.reset()
         cancelTouches()
-        clearDelta.values.forEach(::removeCallbacks)
-        clearDelta.clear()
-        deltas.clear()
+        clearDeltas()
         super.onDetachedFromWindow()
     }
 

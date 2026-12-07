@@ -37,13 +37,20 @@ internal class TableCommands(
             Action.DOWN -> {
                 val amount = if (held) 10 else 1
                 val delta = if (t.action == Action.UP) amount else -amount
-                change(game.adjustLife(t.id, delta))
-                lifeChanged(t.id, delta)
+                val next =
+                    if (t.commander >= 0) game.adjustCommanderLife(t.commander, t.id, delta)
+                    else game.adjustLife(t.id, delta)
+                if (next == game) return
+                val applied =
+                    next.players.first { it.id == t.id }.life -
+                        game.players.first { it.id == t.id }.life
+                change(next)
+                lifeChanged(t.id, applied)
                 feedback()
             }
             Action.ROTATE -> change(game.update(t.id) { it.withRotation(it.rotation + 45) })
-            Action.ADD -> change(game.addPlayer(t.ray))
-            Action.REMOVE -> game.players.getOrNull(t.ray)?.let { change(game.removePlayer(it.id)) }
+            Action.ADD -> change(game.addPlayer())
+            Action.REMOVE -> change(game.removePlayer())
             Action.BACKGROUND -> Unit
             Action.PRESET_UP,
             Action.PRESET_DOWN -> {
@@ -62,11 +69,12 @@ internal class TableCommands(
             Action.COMMANDERS -> {
                 val seat = game.players.find { it.id == t.id } ?: return
                 when {
-                    game.playing || seat.commanders.size > 1 -> show(Panel.Commanders(t.id))
+                    game.playing -> Unit
+                    seat.commanders.size > 1 -> show(Panel.Commanders(t.id))
                     seat.commanders.isEmpty() -> change(game.addCommander(t.id))
                 }
             }
-            Action.CROWN -> show(Panel.CommanderInfo(t.id, t.commander))
+            Action.CROWN -> if (held) show(Panel.CommanderInfo(t.id, t.commander))
             Action.COUNTERS -> show(Panel.Counters(t.id))
             Action.DIVIDER -> Unit
         }
@@ -103,9 +111,5 @@ internal class TableCommands(
             }
             else -> Unit
         }
-    }
-
-    fun drop(layout: TableLayout, commander: Int, point: Pt) {
-        layout.dropRecipient(point)?.let { show(Panel.Damage(commander, it)) }
     }
 }

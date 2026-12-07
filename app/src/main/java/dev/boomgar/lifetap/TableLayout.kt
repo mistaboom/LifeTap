@@ -76,6 +76,16 @@ internal data class SeatLayout(
     val controls: List<Target>,
 )
 
+// Damage, casts and life can change on every tap without moving a single control.
+private fun Player.sameControls(other: Player): Boolean =
+    this === other ||
+        (id == other.id &&
+            rotation == other.rotation &&
+            counters == other.counters &&
+            pinned == other.pinned &&
+            commanders.size == other.commanders.size &&
+            commanders.indices.all { commanders[it].id == other.commanders[it].id })
+
 private fun Pt.toward(other: Pt, progress: Float) = this + (other - this) * progress
 
 /** Retain all three fitted arrangements. Animation frames interpolate coordinates only. */
@@ -91,9 +101,12 @@ private class SeatEndpoints(
     private val closed = SeatPlacement(board, index, player, dividers).layout(playing)
     private val open by
         lazy(LazyThreadSafetyMode.NONE) {
-            if (playing)
-                SeatPlacement(board, index, player, emptyList(), radius, closed).layout(true)
-            else {
+            if (playing) {
+                val centered =
+                    SeatPlacement(board, index, player, emptyList(), radius, closed).layout(true)
+                RingPlacement(board, index, closed, TableMetrics.playHubRadius, radius)
+                    .fit(centered, minimumSize = 25f)
+            } else {
                 val centered =
                     SeatPlacement(board, index, player, emptyList(), radius).layout(false)
                 RingPlacement(board, index, closed, TableMetrics.setupHubRadius, radius)
@@ -141,7 +154,10 @@ internal class TableLayout(
     menuProgress: Float = 0f,
     val outer: Action? = null,
     outerProgress: Float = 0f,
-    val rolls: Map<Int, Int> = emptyMap(),
+    val dieResult: DieResult? = null,
+    val damageCommander: Int? = null,
+    val damageProgress: Float = 0f,
+    val partnerOffsets: Map<Int, Int> = emptyMap(),
 ) {
     val menuProgress = if (game.playing) menuProgress.coerceIn(0f, 1f) else 0f
     val board: Board =
@@ -208,7 +224,9 @@ internal class TableLayout(
                         button(Action.ROLL_DIE, angle)
                             .copy(
                                 angle = (angle + 270f) % 360f,
-                                caption = rolls[sides]?.toString() ?: "d$sides",
+                                caption =
+                                    dieResult?.takeIf { it.sides == sides }?.value?.toString()
+                                        ?: "d$sides",
                                 sides = sides,
                             )
                     }
@@ -234,7 +252,7 @@ internal class TableLayout(
                     previous.game.players.size == game.players.size &&
                     previous.board.sectors[i].polygon == board.sectors[i].polygon &&
                     previous.game.playing == game.playing &&
-                    previous.game.players[i].copy(life = p.life) == p
+                    previous.game.players[i].sameControls(p)
             )
                 previous.endpoints[i]
             else
@@ -250,12 +268,30 @@ internal class TableLayout(
                     fullRadius,
                 )
         }
-    val seats = endpoints.map {
-        if (setupConfirmation) it.at(this.outerProgress, 0f)
-        else it.at(this.menuProgress, this.outerProgress)
+    val normalSeats = endpoints.mapIndexed { i, endpoint ->
+        val seat =
+            if (setupConfirmation) endpoint.at(this.outerProgress, 0f)
+            else endpoint.at(this.menuProgress, this.outerProgress)
+        val player = game.players[i]
+        seat.showPair(player, partnerOffsets[player.id] ?: 0)
+    }
+    val damageSource = damageCommander?.let { id ->
+        normalSeats.firstNotNullOfOrNull { seat ->
+            seat.controls.find { it.action == Action.CROWN && it.commander == id }
+        }
+    }
+    val seats =
+        if (damageSource == null) normalSeats
+        else
+            normalSeats.mapIndexed { i, seat ->
+                seat.linkTo(damageSource, board.sectors[i].polygon, board.center, damageProgress)
+            }
+    val scorePills = seats.map {
+        if (!game.playing || damageSource != null) it.scorePill() else null
     }
     val targets =
-        if (this.menuProgress == 1f || setupConfirmation) menuButtons + outerButtons + hub
+        if (damageSource != null) seats.flatMap { it.controls }
+        else if (this.menuProgress == 1f || setupConfirmation) menuButtons + outerButtons + hub
         else seats.flatMap { it.controls } + dividers + hub
 
     private fun divider(i: Int): List<Target> {
@@ -278,18 +314,20 @@ internal class TableLayout(
 
     fun seat(id: Int) = seats[game.players.indexOfFirst { it.id == id }]
 
-    fun dropRecipient(point: Pt): Int? {
-        if (
-            point.x !in 0f..board.width ||
-                point.y !in 0f..board.height ||
-                (point - board.center).length() <= outerRadius
-        )
-            return null
-        return game.players[board.hit(point)].id
-    }
-
     fun hit(point: Pt): Target {
         val distance = (point - board.center).length()
+        if (damageSource != null) {
+            val index = board.hit(point)
+            val seat = seats[index]
+            if (game.players[index].id == damageSource.id) return damageSource
+            // The tally on the bridge is a readout. Only the pill and its signs deal damage.
+            if (
+                scorePills[index]?.contains(point) == true ||
+                    seat.controls.any { it.contains(point) }
+            )
+                return seat.lifeTarget(point)
+            return Target(Action.BACKGROUND, point, 0f)
+        }
         if (distance <= hub.radius + if (menuProgress > 0f || setupConfirmation) 0f else 5f)
             return hub
         if (menuProgress > 0f && distance <= menuRadius) {
@@ -328,7 +366,11 @@ internal class TableLayout(
             return Target(Action.BACKGROUND, point, 0f)
         }
         // The whole slice follows the printed digits, including taps far from the signs.
-        val local = (point - seat.number).rotate(-seat.rotation)
-        return seat.controls.first { it.action == if (local.y < 0) Action.UP else Action.DOWN }
+        return seat.lifeTarget(point)
+    }
+
+    private fun SeatLayout.lifeTarget(point: Pt): Target {
+        val local = (point - number).rotate(-rotation)
+        return controls.first { it.action == if (local.y < 0) Action.UP else Action.DOWN }
     }
 }

@@ -109,7 +109,7 @@ class TableViewTest {
     }
 
     @Test
-    fun rotateAndResizeThenStartAndDragCommander() {
+    fun rotateAndResizeThenDealCommanderDamage() {
         game = Game.create(2)
         val pivot = layout().seats.first().number
         val rotate = at(Action.ROTATE)
@@ -124,11 +124,71 @@ class TableViewTest {
         shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
         view.layout(0, 0, 412, 916)
         tap(layout().hub.at) // dismiss the opening result
-        drag(at(Action.CROWN), layout().seats.last().number)
-        assertEquals(
-            Panel.Damage(game.players.first().commanders.first().id, game.players.last().id),
-            panel,
-        )
+        val crown = at(Action.CROWN)
+        val commander = game.players.first().commanders.single().id
+        tap(crown)
+        settle()
+        val linked = TableLayout(game, 412f, 916f, damageCommander = commander, damageProgress = 1f)
+        val recipient = linked.seats.last()
+        assertEquals(210f, recipient.rotation)
+        tap(recipient.number + Pt(0f, 36f).rotate(210f))
+        assertNull(panel)
+        assertEquals(39, game.players.last().life)
+        assertEquals(mapOf(2 to 1), game.players.first().commanders.single().damage)
+        tap(crown)
+        settle()
+        tap(at(Action.UP, 1))
+        assertEquals(40, game.players.last().life)
+        assertEquals(mapOf(2 to 1), game.players.first().commanders.single().damage)
+    }
+
+    @Test
+    fun extraPartnersCycleOnTheBoardAndDamageStaysSeparate() {
+        game = Game.create(3).addCommander(1).addCommander(1).start().dismissOpeningRoll()
+        val owner = game.players.first()
+        tap(at(Action.COMMANDERS))
+        tap(at(Action.CROWN))
+        settle()
+        val third = owner.commanders.last().id
+        val linked =
+            TableLayout(
+                game,
+                412f,
+                916f,
+                damageCommander = third,
+                damageProgress = 1f,
+                partnerOffsets = mapOf(1 to 2),
+            )
+        assertEquals(third, linked.damageSource?.commander)
+        assertTrue(linked.seats.all { it.rotation == owner.rotation.toFloat() })
+        assertTrue(linked.targets.none { it.action == Action.HUB || it.action == Action.COUNTERS })
+        fun control(id: Int, action: Action) =
+            linked.seat(id).controls.single { it.action == action }.at
+        val down = control(2, Action.DOWN)
+        send(MotionEvent.ACTION_DOWN, down)
+        shadowOf(Looper.getMainLooper())
+            .idleFor(ViewConfiguration.getLongPressTimeout() + 10L, TimeUnit.MILLISECONDS)
+        send(MotionEvent.ACTION_UP, down)
+        tap(control(2, Action.UP))
+        tap(control(3, Action.DOWN))
+        assertEquals(listOf(40, 31, 39), game.players.map { it.life })
+        assertEquals(mapOf(2 to 9, 3 to 1), game.players.first().commanders.last().damage)
+        assertTrue(game.players.first().commanders.take(2).all { it.damage.isEmpty() })
+        tap(linked.seats.first().number)
+        settle()
+        assertNull(panel)
+        assertEquals(owner.rotation, game.players.first().rotation)
+    }
+
+    @Test
+    fun holdingACrownStillOpensItsTaxAndCorrectionEditor() {
+        game = Game.create(2).start().dismissOpeningRoll()
+        val crown = at(Action.CROWN)
+        send(MotionEvent.ACTION_DOWN, crown)
+        shadowOf(Looper.getMainLooper())
+            .idleFor(ViewConfiguration.getLongPressTimeout() + 20L, TimeUnit.MILLISECONDS)
+        send(MotionEvent.ACTION_UP, crown)
+        assertEquals(Panel.CommanderInfo(1, game.players.first().commanders.single().id), panel)
     }
 
     @Test
@@ -271,7 +331,7 @@ class TableViewTest {
     }
 
     @Test
-    fun pencilHasItsOwnConfirmationAndPreservesTheRunningTable() {
+    fun pencilCancelPreservesTheGameAndConfirmResetsIt() {
         game =
             pixelTable().start().dismissOpeningRoll().adjustLife(2, -4).setCounter(2, "Poison", 2)
         val initial = game
@@ -286,12 +346,18 @@ class TableViewTest {
         tap(ring.outerButtons.single { it.action == Action.EDIT_LAYOUT }.at)
         assertNull(panel)
         assertEquals(initial.edit(), game)
+        assertTrue(game.openingRoll.isEmpty())
+        assertEquals(pixelTable().players, game.players)
         tap(layout().hub.at)
-        assertEquals(initial, game)
+        assertTrue(game.showOpeningRoll)
+        assertEquals(initial.openingRollNumber + 1, game.openingRollNumber)
+        shadowOf(Looper.getMainLooper()).idleFor(4, TimeUnit.SECONDS)
+        tap(layout().hub.at)
+        assertFalse(game.showOpeningRoll)
     }
 
     @Test
-    fun diceReplaceOnlyTheirOwnLabelsAndOutsideTapsDismissWithoutChangingLife() {
+    fun diceOnlyShowTheLastResultUntilTheRingCloses() {
         game = pixelTable().start().dismissOpeningRoll()
         val initial = game
         val ring = wheel(Action.DICE)
@@ -313,8 +379,10 @@ class TableViewTest {
         assertTrue(first.matches(Regex("D6, rolled [1-6][.].*")))
         assertEquals("Roll D20", description(d20))
         tap(d20.at)
-        assertEquals(first, description(d6))
+        assertEquals("Roll D6", description(d6))
         assertTrue(description(d20).contains("rolled"))
+        tap(d6.at)
+        assertEquals("Roll D20", description(d20))
         tap(d6.at)
         assertTrue(description(d6).contains("rolled"))
         tap(Pt(40f, 70f))
@@ -346,7 +414,7 @@ class TableViewTest {
         assertNull(motion.roll)
         motion.sync(game.edit())
         motion.sync(game.edit().start())
-        assertNull(motion.roll)
+        assertNotNull(motion.roll)
         motion.sync(game.newGame().start())
         assertNotNull(motion.roll)
         motion.reset()
@@ -373,8 +441,8 @@ class TableViewTest {
     }
 
     @Test
-    fun minusImmediatelyRemovesTheClockwiseSeat() {
-        val removed = game.players[2].id
+    fun minusAlwaysRemovesTheLastSeat() {
+        val removed = game.players.last().id
         val expected = game.players.map { it.id } - removed
         tap(layout().dividers.single { it.ray == 2 && it.action == Action.REMOVE }.at)
         assertEquals(expected, game.players.map { it.id })
@@ -392,7 +460,7 @@ class TableViewTest {
             val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(image)
             canvas.scale(2f, 2f)
-            painter.draw(canvas, table, null, null, emptyMap(), roll)
+            painter.draw(canvas, table, emptyMap(), roll)
             assertNotEquals(image.getPixel(50, 100), image.getPixel(w - 74, h - 142))
             File(dir, "$name.png").outputStream().use {
                 image.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -421,6 +489,16 @@ class TableViewTest {
                 )
             }
         }
+        for (n in 2..6) {
+            val setup = if (n == 3) pixelTable() else Game.create(n)
+            val id = setup.players.first().commanders.first().id
+            val sample = setup.start().dismissOpeningRoll().adjustCommanderLife(id, 2, -9)
+            render("links-$n-board", TableLayout(sample, 448f, 997f))
+            for (step in 1..4) render(
+                "links-$n-$step",
+                TableLayout(sample, 448f, 997f, damageCommander = id, damageProgress = step / 4f),
+            )
+        }
         val pixel = pixelTable()
         render("pixel-t-setup", TableLayout(pixel, 448f, 997f))
         render(
@@ -446,7 +524,7 @@ class TableViewTest {
                 1f,
                 Action.DICE,
                 1f,
-                mapOf(6 to 6, 10 to 9, 100 to 19),
+                DieResult(6, 6),
             ),
         )
         render(

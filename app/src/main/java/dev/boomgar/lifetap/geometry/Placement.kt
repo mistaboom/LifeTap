@@ -24,14 +24,14 @@ internal data class HalfPlane(val normal: Pt, val limit: Float)
  * scan leaves one legal interval between the polygon edges. The nearest free x is either the
  * preferred x, an edge, or the end of an obstacle's exclusion interval.
  */
-internal class Placement(polygon: List<Pt>) {
+internal class Placement(polygon: List<Pt>, extraEdges: List<HalfPlane> = emptyList()) {
     private val edges =
         polygon.indices.map { i ->
             val a = polygon[i]
             val d = polygon[(i + 1) % polygon.size] - a
             val n = Pt(-d.y, d.x) * (1f / d.length())
             HalfPlane(n, n.dot(a))
-        }
+        } + extraEdges
     private val top = polygon.minOf { it.y }
     private val bottom = polygon.maxOf { it.y }
 
@@ -49,6 +49,47 @@ internal class Placement(polygon: List<Pt>) {
         HalfPlane(n, limit + group.maxOf { it.clearance - n.dot(it.at) })
     }
 
+    /**
+     * Try the seat centerline first. Intersect the ray with the inset polygon, then walk inward
+     * from the rim for a counter or outward from the hub for a crown. A camera cutout can move the
+     * counter along the line. If the score blocks the entire interval, slide to its side.
+     */
+    fun radial(
+        hub: Pt,
+        axis: Pt,
+        rim: Pt,
+        outer: Boolean,
+        w: Float,
+        h: Float,
+        radius: Float,
+        obstacles: List<Obstacle>,
+        constraints: List<HalfPlane>,
+    ): Pt? {
+        val bounds =
+            edges.map { (n, limit) ->
+                HalfPlane(n, limit + abs(n.x) * w + abs(n.y) * h + radius)
+            } + constraints
+        val blocked = obstacles.map { it.copy(clearance = it.clearance + radius) }
+        var near = if (outer) -axis.dot(hub) else 0f
+        var far = if (outer) axis.dot(rim - hub) else -axis.dot(hub)
+        for ((n, limit) in bounds) {
+            val rate = n.dot(axis)
+            val gap = limit - n.dot(hub)
+            when {
+                rate > 1e-5f -> near = max(near, gap / rate)
+                rate < -1e-5f -> far = min(far, gap / rate)
+                gap > 0 -> return search(if (outer) rim else hub, w, h, blocked, bounds)
+            }
+        }
+        var d = if (outer) far else near
+        while (d in near..far) {
+            val at = hub + axis * d
+            if (blocked.none { it.blocks(at, w, h) }) return at
+            d += if (outer) -2f else 2f
+        }
+        return search(if (outer) rim else hub, w, h, blocked, bounds)
+    }
+
     fun nearest(
         preferred: Pt,
         w: Float,
@@ -60,6 +101,16 @@ internal class Placement(polygon: List<Pt>) {
             edges.map { (n, limit) ->
                 HalfPlane(n, limit + abs(n.x) * w + abs(n.y) * h)
             } + constraints
+        return search(preferred, w, h, obstacles, bounds)
+    }
+
+    private fun search(
+        preferred: Pt,
+        w: Float,
+        h: Float,
+        obstacles: List<Obstacle>,
+        bounds: List<HalfPlane>,
+    ): Pt? {
         var best: Pt? = null
         var cost = Float.POSITIVE_INFINITY
         val starts = FloatArray(obstacles.size)
