@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.boomgar.lifetap.model.Game
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,34 +33,16 @@ class TableDialogTest {
     }
 
     @Test
-    fun returningToSetupLeavesZeroLifePlayable() {
-        val first = game.players.first()
-        game = game.adjustLife(first.id, -40).start()
-        val prior = game
-        open(Panel.Rematch)
-        ui.onNodeWithText("Edit layout").performClick()
+    fun partnerPickerCanRemoveASpecificCommanderWithoutDisablingTheTable() {
+        val id = game.players.first().id
+        game = game.addCommander(id)
+        val partner = game.players.first().commanders.last()
+        open(Panel.Commanders(id))
+        ui.onNodeWithText("Remove commander 1").performClick()
         ui.runOnIdle {
             assertNull(panel)
-            assertEquals(false, game.playing)
-            assertEquals(0, game.players.first().life)
-            assertEquals(prior, game.start())
-            assertEquals(1, game.start().adjustLife(first.id, 1).players.first().life)
-        }
-    }
-
-    @Test
-    fun confirmingRestartResetsLifeAndRollsAgain() {
-        game = game.start().adjustLife(1, -10)
-        val prior = game
-        open(Panel.Rematch)
-        ui.runOnIdle { assertEquals(prior, game) }
-        ui.onNodeWithText("Start new game").performClick()
-        ui.runOnIdle {
-            assertNull(panel)
-            assertEquals(true, game.playing)
-            assertEquals(game.startingLife, game.players.first().life)
-            assertEquals(prior.openingRollNumber + 1, game.openingRollNumber)
-            assertEquals(game.players.size, game.openingRoll.size)
+            assertEquals(listOf(partner), game.players.first().commanders)
+            assertTrue(game.players.all { it.commanders.size == 1 })
         }
     }
 

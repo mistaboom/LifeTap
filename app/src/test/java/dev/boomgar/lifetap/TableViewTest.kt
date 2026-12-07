@@ -58,7 +58,7 @@ class TableViewTest {
 
     @Test
     fun tapAndHoldRespectEveryOrientationAndKeepZeroPlayable() {
-        game = game.setStartingLife(0).start()
+        game = game.setStartingLife(0).start().dismissOpeningRoll()
         for (angle in 0 until 360 step 15) {
             game = game.update(1) { it.copy(rotation = angle, life = 0) }
             val seat = layout().seats.first()
@@ -75,7 +75,7 @@ class TableViewTest {
 
     @Test
     fun holdAddsTensWithoutAStraySingleAndStopsOnReleaseOrCancel() {
-        game = game.start()
+        game = game.start().dismissOpeningRoll()
         val up = at(Action.UP)
         val clock = shadowOf(Looper.getMainLooper())
         send(MotionEvent.ACTION_DOWN, up)
@@ -123,6 +123,7 @@ class TableViewTest {
         assertTrue(game.playing)
         shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
         view.layout(0, 0, 412, 916)
+        tap(layout().hub.at) // dismiss the opening result
         drag(at(Action.CROWN), layout().seats.last().number)
         assertEquals(
             Panel.Damage(game.players.first().commanders.first().id, game.players.last().id),
@@ -132,7 +133,7 @@ class TableViewTest {
 
     @Test
     fun twoFingersCanChangeDifferentSeatsIndependently() {
-        game = game.start()
+        game = game.start().dismissOpeningRoll()
         val points = listOf(at(Action.UP, 0), at(Action.DOWN, 1))
         val now = SystemClock.uptimeMillis()
         fun event(action: Int, count: Int) {
@@ -193,30 +194,137 @@ class TableViewTest {
         assertNull(panel)
     }
 
-    @Test
-    fun wheelPlaceholdersDoNothingAndOutsideTapOnlyDismisses() {
-        game = pixelTable().start()
-        val initial = game
-        val open = TableLayout(game, 412f, 916f, menuProgress = 1f)
-        fun settle() {
-            shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
-            view.layout(0, 0, 412, 916)
-        }
-        fun icon(action: Action) = open.menuButtons.single { it.action == action }.at
-        tap(open.hub.at)
+    private fun settle() {
+        shadowOf(Looper.getMainLooper()).idleFor(650, TimeUnit.MILLISECONDS)
+        view.layout(0, 0, 412, 916)
+    }
+
+    private fun wheel(branch: Action? = null) =
+        TableLayout(
+            game,
+            412f,
+            916f,
+            menuProgress = 1f,
+            outer = branch,
+            outerProgress = if (branch == null) 0f else 1f,
+        )
+
+    private fun choose(action: Action) {
+        tap(wheel().menuButtons.single { it.action == action }.at)
         settle()
-        tap(icon(Action.DICE))
-        tap(icon(Action.MENU))
+    }
+
+    @Test
+    fun lastCrownUsesTheBoardConfirmationAndCannotStartTheGame() {
+        game = pixelTable().addCommander(2)
+        val initial = game
+        val ring = TableLayout(game, 412f, 916f, outer = Action.DISABLE, outerProgress = 1f)
+        val yes = ring.outerButtons.single { it.action == Action.CONFIRM_DISABLE }.at
+        val no = ring.outerButtons.single { it.action == Action.CANCEL }.at
+        tap(at(Action.LESS))
+        settle()
+        assertNull(panel)
+        tap(no)
+        settle()
+        assertEquals(initial, game)
+        tap(at(Action.COMMANDERS))
+        settle()
+        tap(ring.hub.at)
+        settle()
+        assertEquals(initial, game)
+        tap(at(Action.LESS))
+        settle()
+        drag(yes, no)
+        assertEquals(initial, game)
+        tap(yes)
+        settle()
+        assertNull(panel)
+        assertEquals(initial.disableCommanders(), game)
+        tap(at(Action.MORE))
+        assertTrue(game.players.all { it.commanders.size == 1 })
+    }
+
+    @Test
+    fun restartRequiresASeparateCheckTapAndCancelPreservesTheGame() {
+        game = pixelTable().start().dismissOpeningRoll().adjustLife(1, -8)
+        val initial = game
+        val ring = wheel(Action.RESTART)
+        val check = ring.outerButtons.single { it.action == Action.CONFIRM }.at
+        val cancel = ring.outerButtons.single { it.action == Action.CANCEL }.at
+        tap(ring.hub.at)
+        settle()
+        choose(Action.RESTART)
         assertNull(panel)
         assertEquals(initial, game)
-        tap(at(Action.UP))
+        choose(Action.PENCIL) // dimmed
+        drag(check, cancel)
+        assertEquals(initial, game)
+        tap(cancel)
         settle()
         assertEquals(initial, game)
-        tap(open.hub.at)
+        choose(Action.RESTART)
+        tap(check)
+        assertNull(panel)
+        assertTrue(game.playing)
+        assertEquals(40, game.players.first().life)
+        assertEquals(initial.openingRollNumber + 1, game.openingRollNumber)
+    }
+
+    @Test
+    fun pencilHasItsOwnConfirmationAndPreservesTheRunningTable() {
+        game =
+            pixelTable().start().dismissOpeningRoll().adjustLife(2, -4).setCounter(2, "Poison", 2)
+        val initial = game
+        val ring = wheel(Action.PENCIL)
+        tap(ring.hub.at)
         settle()
-        tap(icon(Action.RESTART))
-        assertEquals(Panel.Rematch, panel)
+        choose(Action.PENCIL)
+        tap(ring.outerButtons.single { it.action == Action.CANCEL }.at)
+        settle()
         assertEquals(initial, game)
+        choose(Action.PENCIL)
+        tap(ring.outerButtons.single { it.action == Action.EDIT_LAYOUT }.at)
+        assertNull(panel)
+        assertEquals(initial.edit(), game)
+        tap(layout().hub.at)
+        assertEquals(initial, game)
+    }
+
+    @Test
+    fun diceReplaceOnlyTheirOwnLabelsAndOutsideTapsDismissWithoutChangingLife() {
+        game = pixelTable().start().dismissOpeningRoll()
+        val initial = game
+        val ring = wheel(Action.DICE)
+        tap(ring.hub.at)
+        settle()
+        choose(Action.MENU) // reserved
+        choose(Action.DICE)
+        fun description(t: Target): String {
+            val id = t.virtualId(ring.targets.indexOf(t))
+            return requireNotNull(view.accessibilityNodeProvider.createAccessibilityNodeInfo(id))
+                .contentDescription
+                .toString()
+        }
+        val d6 = ring.outerButtons.single { it.sides == 6 }
+        val d20 = ring.outerButtons.single { it.sides == 20 }
+        assertEquals("Roll D6", description(d6))
+        tap(d6.at)
+        val first = description(d6)
+        assertTrue(first.matches(Regex("D6, rolled [1-6][.].*")))
+        assertEquals("Roll D20", description(d20))
+        tap(d20.at)
+        assertEquals(first, description(d6))
+        assertTrue(description(d20).contains("rolled"))
+        tap(d6.at)
+        assertTrue(description(d6).contains("rolled"))
+        tap(Pt(40f, 70f))
+        settle()
+        assertNull(panel)
+        assertEquals(initial, game)
+        tap(ring.hub.at)
+        settle()
+        choose(Action.DICE)
+        assertEquals("Roll D6", description(d6))
     }
 
     @Test
@@ -231,7 +339,10 @@ class TableViewTest {
             clock.idleFor(140, TimeUnit.MILLISECONDS)
         }
         assertEquals(RollFrame(game.openingRoll, game.openingWinnerId), motion.roll)
-        clock.idleFor(3, TimeUnit.SECONDS)
+        clock.idleFor(2, TimeUnit.MINUTES)
+        assertEquals(RollFrame(game.openingRoll, game.openingWinnerId), motion.roll)
+        game = game.dismissOpeningRoll()
+        motion.sync(game)
         assertNull(motion.roll)
         motion.sync(game.edit())
         motion.sync(game.edit().start())
@@ -251,8 +362,14 @@ class TableViewTest {
         assertEquals(started, game)
         shadowOf(Looper.getMainLooper()).idleFor(4, TimeUnit.SECONDS)
         view.layout(0, 0, 412, 916)
+        send(MotionEvent.ACTION_DOWN, up)
+        send(MotionEvent.ACTION_CANCEL, up)
+        drag(up, layout().hub.at)
+        assertEquals(started, game)
         tap(up)
-        assertEquals(started.adjustLife(started.players.first().id, 1), game)
+        assertEquals(started.dismissOpeningRoll(), game)
+        tap(up)
+        assertEquals(started.dismissOpeningRoll().adjustLife(started.players.first().id, 1), game)
     }
 
     @Test
@@ -289,13 +406,53 @@ class TableViewTest {
                     .let { if (playing && n > 2) it.setCounter(2, "Poison", 3) else it }
                     .copy(playing = playing)
             render("$n-$playing", TableLayout(sample, 412f, 916f))
-            if (playing) render("$n-menu", TableLayout(sample, 412f, 916f, menuProgress = 1f))
+            if (playing) {
+                render("$n-menu", TableLayout(sample, 412f, 916f, menuProgress = 1f))
+                render(
+                    "$n-dice",
+                    TableLayout(
+                        sample,
+                        412f,
+                        916f,
+                        menuProgress = 1f,
+                        outer = Action.DICE,
+                        outerProgress = 1f,
+                    ),
+                )
+            }
         }
         val pixel = pixelTable()
         render("pixel-t-setup", TableLayout(pixel, 448f, 997f))
+        render(
+            "pixel-t-disable",
+            TableLayout(pixel, 448f, 997f, outer = Action.DISABLE, outerProgress = 1f),
+        )
         val playing = pixel.start(kotlin.random.Random(9))
         val table = TableLayout(playing, 448f, 997f)
         render("pixel-t-play", table)
+        for (branch in listOf(Action.RESTART, Action.PENCIL, Action.DICE)) {
+            render(
+                "pixel-t-${branch.name.lowercase()}",
+                TableLayout(playing, 448f, 997f, table, 1f, branch, 1f),
+            )
+        }
+        render(
+            "pixel-t-results",
+            TableLayout(
+                playing,
+                448f,
+                997f,
+                table,
+                1f,
+                Action.DICE,
+                1f,
+                mapOf(6 to 6, 10 to 9, 100 to 19),
+            ),
+        )
+        render(
+            "pixel-t-expanding",
+            TableLayout(playing, 448f, 997f, table, 1f, Action.RESTART, .5f),
+        )
         render("pixel-t-roll", table, RollFrame(playing.openingRoll, playing.openingWinnerId))
         for (step in 1..4) render(
             "pixel-t-menu-$step",

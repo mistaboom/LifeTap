@@ -1,6 +1,7 @@
 package dev.boomgar.lifetap
 
 import dev.boomgar.lifetap.geometry.Pt
+import dev.boomgar.lifetap.geometry.direction
 import dev.boomgar.lifetap.model.Game
 import org.junit.Assert.*
 import org.junit.Test
@@ -127,18 +128,21 @@ class TableLayoutTest {
         val table = TableLayout(game.start(), 448f, 997f, menuProgress = 1f)
         val center = table.board.center
         assertEquals(
-            listOf(Action.DICE, Action.RESTART, Action.MENU),
+            listOf(Action.DICE, Action.RESTART, Action.MENU, Action.PENCIL),
             table.menuButtons.map { it.action },
         )
         assertEquals(table.menuButtons + table.hub, table.targets)
         checkTargets(table)
-        val (dice, restart, menu) = table.menuButtons.map { it.at }
-        assertTrue(dice.y < center.y && restart.x > center.x && menu.x < center.x)
+        val (dice, restart, menu, pencil) = table.menuButtons.map { it.at }
+        assertTrue(
+            dice.y < center.y && restart.x > center.x && menu.y > center.y && pencil.x < center.x
+        )
         assertEquals((dice - restart).length(), (restart - menu).length(), .01f)
-        assertEquals((menu - dice).length(), (restart - menu).length(), .01f)
+        assertEquals((menu - pencil).length(), (restart - menu).length(), .01f)
         val rim = center + Pt(99f, 0f)
         assertEquals(Action.RESTART, table.hit(rim).action)
-        assertEquals(Action.MENU, table.hit(center - Pt(99f, 0f)).action)
+        assertEquals(Action.PENCIL, table.hit(center - Pt(99f, 0f)).action)
+        assertEquals(Action.MENU, table.hit(center + Pt(0f, 99f)).action)
         assertEquals(Action.DICE, table.hit(center - Pt(0f, 99f)).action)
         assertNull(table.dropRecipient(rim))
         val outside = center + Pt(150f, 0f)
@@ -206,6 +210,178 @@ class TableLayoutTest {
                     assertTrue("Frame $step, $angles, $target", gap >= target.radius - .1f)
                 }
             }
+        }
+    }
+
+    @Test
+    fun outerConfirmationOwnsLeftAndRightHalvesWithoutReplacingInnerActions() {
+        val game = pixelTable().start()
+        for ((outer, yes) in
+            listOf(Action.RESTART to Action.CONFIRM, Action.PENCIL to Action.EDIT_LAYOUT)) {
+            val table =
+                TableLayout(game, 448f, 997f, menuProgress = 1f, outer = outer, outerProgress = 1f)
+            val center = table.board.center
+            assertEquals(listOf(yes, Action.CANCEL), table.outerButtons.map { it.action })
+            assertEquals(table.menuButtons + table.outerButtons + table.hub, table.targets)
+            checkTargets(table)
+            for (degrees in listOf(-89f, 0f, 89f)) {
+                val rim = direction(degrees) * (table.outerRadius - 1f)
+                assertEquals(yes, table.hit(center + rim).action)
+                assertEquals(Action.CANCEL, table.hit(center - rim).action)
+                assertNull(table.dropRecipient(center + rim))
+            }
+        }
+        val inactive =
+            TableLayout(
+                game,
+                448f,
+                997f,
+                menuProgress = 1f,
+                outer = Action.MENU,
+                outerProgress = 1f,
+            )
+        assertEquals(inactive.menuRadius, inactive.outerRadius)
+        assertTrue(inactive.outerButtons.isEmpty())
+    }
+
+    @Test
+    fun diceWedgesFaceOutwardAndRollsReuseTheSameLayout() {
+        val game = pixelTable().start()
+        val dice =
+            TableLayout(
+                game,
+                448f,
+                997f,
+                menuProgress = 1f,
+                outer = Action.DICE,
+                outerProgress = 1f,
+            )
+        val rolled = TableLayout(game, 448f, 997f, dice, 1f, Action.DICE, 1f, mapOf(20 to 17))
+        assertEquals(listOf(2, 4, 6, 8, 10, 12, 20, 100), dice.outerButtons.map { it.sides })
+        checkTargets(dice)
+        dice.seats.indices.forEach { assertSame(dice.seats[it], rolled.seats[it]) }
+        dice.outerButtons.forEachIndexed { i, die ->
+            assertEquals(Action.ROLL_DIE, die.action)
+            assertEquals("d${die.sides}", die.caption)
+            assertEquals(if (die.sides == 20) "17" else die.caption, rolled.outerButtons[i].caption)
+            assertEquals((180f + i * 45f) % 360f, die.angle)
+            for (edge in listOf(-22f, 22f)) {
+                val rim =
+                    dice.board.center + direction(-90f + i * 45f + edge) * (dice.outerRadius - 1f)
+                assertEquals(die, dice.hit(rim))
+            }
+        }
+    }
+
+    @Test
+    fun secondExpansionKeepsSeatsClearOfTheRingThroughoutMotion() {
+        val diagonal =
+            Game.create(3, angles = listOf(270f, 294.19666f, 90f)).update(1) { it.withRotation(45) }
+        for (setup in
+            (2..6).map { Game.create(it) } +
+                pixelTable() +
+                diagonal +
+                Game.create(2, angles = listOf(270f, 90f))) {
+            val game = setup.start()
+            for ((width, height) in listOf(448f to 997f, 360f to 800f)) {
+                var table = TableLayout(game, width, height, menuProgress = 1f)
+                val inner = table.menuRadius
+                for (step in 0..20) {
+                    table = TableLayout(game, width, height, table, 1f, Action.DICE, step / 20f)
+                    assertEquals(inner, table.menuRadius)
+                    table.seats.forEachIndexed { i, seat ->
+                        val context = "${table.board.angles}, $width, frame $step, seat $i"
+                        assertEquals(context, i, table.board.hit(seat.number))
+                        assertTrue(context, seat.size > 24f)
+                        for (target in seat.controls) {
+                            assertEquals(context, target, table.hit(target.at))
+                            val gap = (target.at - table.board.center).length() - table.outerRadius
+                            assertTrue(
+                                "$context $target has only $gap clearance",
+                                gap >= target.radius - .1f,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun disablingCommandersUsesOneSetupRingAndKeepsPresetsClear() {
+        val diagonal =
+            Game.create(3, angles = listOf(270f, 294.19666f, 90f)).update(1) { it.withRotation(45) }
+        for (game in (2..6).map { Game.create(it) } + pixelTable() + diagonal) {
+            for ((width, height) in listOf(448f to 997f, 360f to 800f)) {
+                val idle = TableLayout(game, width, height)
+                var table = idle
+                for (step in 1..20) {
+                    table =
+                        TableLayout(
+                            game,
+                            width,
+                            height,
+                            table,
+                            outer = Action.DISABLE,
+                            outerProgress = step / 20f,
+                        )
+                    assertEquals(0f, table.menuProgress)
+                    assertTrue(table.menuButtons.isEmpty())
+                    assertEquals(idle.dividers, table.dividers)
+                    assertEquals(table.outerButtons + table.hub, table.targets)
+                    assertEquals(
+                        listOf(Action.CONFIRM_DISABLE, Action.CANCEL),
+                        table.outerButtons.map { it.action },
+                    )
+                    checkTargets(table)
+                    table.seats.forEachIndexed { index, seat ->
+                        assertEquals(
+                            idle.seats[index].controls.map { it.action },
+                            seat.controls.map { it.action },
+                        )
+                        for (target in seat.controls) {
+                            val gap = (target.at - table.board.center).length() - table.outerRadius
+                            assertTrue(
+                                "${table.board.angles}, $width, frame $step, $target, gap $gap",
+                                gap >= target.radius - .1f,
+                            )
+                            assertEquals(Action.BACKGROUND, table.hit(target.at).action)
+                        }
+                    }
+                }
+                val center = table.board.center
+                assertEquals(idle.hub.radius, table.menuRadius)
+                assertEquals(minOf(TableMetrics.menuRadius, width * .28f), table.outerRadius, .01f)
+                assertEquals(Action.HUB, table.hit(center).action)
+                assertEquals(Action.CONFIRM_DISABLE, table.hit(center + Pt(1f, 90f)).action)
+                assertEquals(Action.CANCEL, table.hit(center - Pt(1f, 90f)).action)
+                val back = TableLayout(game, width, height, table)
+                assertEquals(idle.targets, back.targets)
+                assertSame(idle.seats.first(), back.seats.first())
+            }
+        }
+    }
+
+    @Test
+    fun setupRotationIconDoesNotPassThroughTheNumberDuringConfirmation() {
+        val game = Game.create(2, angles = listOf(315f, 135f)).update(2) { it.withRotation(15) }
+        var table = TableLayout(game, 448f, 997f)
+        for (step in 0..20) {
+            table =
+                TableLayout(
+                    game,
+                    448f,
+                    997f,
+                    table,
+                    outer = Action.DISABLE,
+                    outerProgress = step / 20f,
+                )
+            val seat = table.seats[1]
+            val rotate = seat.controls.single { it.action == Action.ROTATE }
+            assertTrue(
+                "Frame $step",
+                (rotate.at - seat.number).length() > seat.size / 2f + rotate.radius,
+            )
         }
     }
 

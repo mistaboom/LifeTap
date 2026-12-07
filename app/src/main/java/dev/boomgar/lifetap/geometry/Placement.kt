@@ -44,6 +44,11 @@ internal class Placement(polygon: List<Pt>) {
                     .blocks(shape.at, shape.w, shape.h)
             }
 
+    /** Bound the origin of a group by the most restrictive member at each polygon edge. */
+    fun contain(group: List<Obstacle>): List<HalfPlane> = edges.map { (n, limit) ->
+        HalfPlane(n, limit + group.maxOf { it.clearance - n.dot(it.at) })
+    }
+
     fun nearest(
         preferred: Pt,
         w: Float,

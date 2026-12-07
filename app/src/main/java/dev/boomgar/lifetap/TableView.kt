@@ -25,6 +25,7 @@ internal class TableView(
     private val clearDelta = mutableMapOf<Int, Runnable>()
     private var cached: TableLayout? = null
     private val motion = TableMotion(this, current(), ::motionChanged)
+    private val wheel = motion.wheel
     private var blocked = false
     private var ghost: Pt? = null
     private var crown: Int? = null
@@ -33,12 +34,12 @@ internal class TableView(
     private val back =
         object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                if (motion.roll != null) motion.advanceRoll() else motion.menu(false)
+                wheel.back()
             }
         }
 
     private fun motionChanged() {
-        back.isEnabled = motion.menuOpen || motion.roll != null
+        back.isEnabled = wheel.open
         accessibility.invalidateRoot()
         invalidate()
     }
@@ -66,13 +67,22 @@ internal class TableView(
 
     private fun scene(): TableLayout {
         val game = current()
-        return cached?.takeIf { it.game == game && it.menuProgress == motion.progress }
+        return cached?.takeIf {
+            it.game == game &&
+                it.menuProgress == wheel.progress &&
+                it.outer == wheel.outer &&
+                it.outerProgress == wheel.outerProgress &&
+                it.rolls == wheel.rolls
+        }
             ?: TableLayout(
                     game,
                     width.coerceAtLeast(1) / density,
                     height.coerceAtLeast(1) / density,
                     cached,
-                    motion.progress,
+                    wheel.progress,
+                    wheel.outer,
+                    wheel.outerProgress,
+                    wheel.rolls,
                 )
                 .also { cached = it }
     }
@@ -82,9 +92,42 @@ internal class TableView(
         cancelTouches()
     }
 
+    // The board fills the window. Android reports each physical corner in pixels,
+    // while the painter uses dp and expects x/y pairs clockwise from top left.
+    private var lastInsets: WindowInsets? = null
+    private val corners = FloatArray(8)
+
+    private fun screenCorners(): FloatArray? {
+        val insets = rootWindowInsets ?: return null
+        if (insets !== lastInsets) {
+            lastInsets = insets
+            val positions =
+                intArrayOf(
+                    RoundedCorner.POSITION_TOP_LEFT,
+                    RoundedCorner.POSITION_TOP_RIGHT,
+                    RoundedCorner.POSITION_BOTTOM_RIGHT,
+                    RoundedCorner.POSITION_BOTTOM_LEFT,
+                )
+            positions.forEachIndexed { i, position ->
+                val radius = (insets.getRoundedCorner(position)?.radius ?: 0) / density
+                corners[2 * i] = radius
+                corners[2 * i + 1] = radius
+            }
+        }
+        return corners
+    }
+
     override fun onDraw(canvas: Canvas) {
         canvas.withScale(density, density) {
-            painter.draw(canvas, scene(), ghost, crown, deltas, motion.roll)
+            painter.draw(
+                canvas,
+                scene(),
+                ghost,
+                crown,
+                deltas,
+                motion.roll,
+                if (motion.roll?.winner != null || ghost != null) screenCorners() else null,
+            )
         }
     }
 
@@ -105,16 +148,38 @@ internal class TableView(
         invalidate()
     }
 
+    private fun advanceRoll() {
+        if (motion.roll?.winner == null) motion.reveal()
+        else {
+            val dismissed = current().dismissOpeningRoll()
+            change(dismissed)
+            motion.sync(dismissed)
+        }
+    }
+
     private fun activate(t: Target, held: Boolean = false) {
         if (blocked) return
+        if (motion.roll != null) {
+            advanceRoll()
+            return
+        }
+        if (!wheel.enabled(t.action)) return
         when {
-            motion.roll != null -> motion.advanceRoll()
-            t.action == Action.HUB && current().playing -> motion.menu(!motion.menuOpen)
-            t.action == Action.RESTART && motion.menuOpen -> {
-                motion.menu(false)
+            t.action == Action.HUB && wheel.outer == Action.DISABLE -> wheel.close()
+            t.action == Action.HUB && current().playing -> wheel.toggle()
+            commands.needsDisableConfirmation(t) -> wheel.confirmDisable()
+            t.action == Action.CONFIRM_DISABLE -> {
                 commands.activate(t)
+                wheel.close()
             }
-            motion.menuOpen || motion.progress > 0f -> Unit
+            t.action == Action.BACKGROUND && wheel.visible -> wheel.close()
+            t.action == Action.CANCEL -> wheel.back()
+            t.action == Action.DICE || t.action == Action.RESTART || t.action == Action.PENCIL ->
+                wheel.select(t.action)
+            t.action == Action.ROLL_DIE -> {
+                wheel.roll(t.sides)
+                tick()
+            }
             else -> {
                 commands.activate(t, held)
                 motion.sync(current())
@@ -123,20 +188,15 @@ internal class TableView(
     }
 
     private fun down(id: Int, point: Pt) {
-        if (motion.roll != null) {
-            motion.advanceRoll()
-            return
-        }
         val layout = scene()
-        val hit = layout.hit(point)
-        // Tapping outside dismisses the wheel without changing the underlying game.
+        // Wait for release so dragging or cancelling a touch cannot dismiss the roll.
+        // Consume outside taps so closing either ring cannot change the game.
         val t =
-            when {
-                motion.menuOpen && (point - layout.board.center).length() > layout.menuRadius ->
-                    layout.hub
-                !motion.menuOpen && motion.progress > 0f && hit.action != Action.HUB -> return
-                else -> hit
-            }
+            if (motion.roll != null) layout.hub
+            else if (wheel.visible && (point - layout.board.center).length() > layout.outerRadius)
+                Target(Action.BACKGROUND, point, 0f)
+            else layout.hit(point)
+        if (!wheel.enabled(t.action)) return
         if (
             presses.isNotEmpty() &&
                 (!layout.game.playing ||
@@ -183,7 +243,14 @@ internal class TableView(
         val t = press.target
         // Fast drags can end between frames. Process the release position before a
         // divider button can be mistaken for a tap that adds or removes a seat.
-        if (!cancelled && t.action in draggable) move(press, point)
+        if (!cancelled && (t.action in draggable || wheel.visible || motion.roll != null))
+            move(press, point)
+        if (
+            (t.action == Action.CONFIRM ||
+                t.action == Action.EDIT_LAYOUT ||
+                t.action == Action.CONFIRM_DISABLE) && scene().hit(point).action != t.action
+        )
+            return
         if (!cancelled && !press.held) {
             if (!press.moved) activate(t)
             else if (t.action == Action.CROWN) commands.drop(press.layout, t.commander, point)
@@ -208,6 +275,7 @@ internal class TableView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        motion.sync(current())
         findViewTreeOnBackPressedDispatcherOwner()?.onBackPressedDispatcher?.addCallback(back)
     }
 

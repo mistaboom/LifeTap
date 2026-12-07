@@ -22,6 +22,122 @@ class TableCommandsTest {
 
     private fun layout(previous: TableLayout? = null) = TableLayout(game, 412f, 916f, previous)
 
+    private fun activate(action: Action) = commands.activate(Target(action, Pt(0f, 0f), 24f))
+
+    @Test
+    fun onlyTheFinalCrownNeedsConfirmationAndOnlyConfirmationDisablesTheTable() {
+        game = game.addCommander(1).addCommander(2)
+        val less = layout().targets.first { it.action == Action.LESS && it.id == 1 }
+        assertFalse(commands.needsDisableConfirmation(less))
+        commands.activate(less)
+        assertEquals(listOf(1, 2), game.players.map { it.commanders.size })
+        assertTrue(commands.needsDisableConfirmation(less))
+        assertFalse(commands.needsDisableConfirmation(less.copy(action = Action.MORE)))
+        assertFalse(commands.needsDisableConfirmation(less.copy(id = -1)))
+        val before = game
+        commands.activate(less)
+        activate(Action.DISABLE)
+        activate(Action.CANCEL)
+        assertEquals(before, game)
+        assertNull(panel)
+        activate(Action.CONFIRM_DISABLE)
+        assertEquals(before.disableCommanders(), game)
+        assertFalse(commands.needsDisableConfirmation(less))
+        assertNull(panel)
+    }
+
+    @Test
+    fun staleSetupControlsCannotRemoveCommandersDuringPlay() {
+        val less = layout().targets.first { it.action == Action.LESS }
+        game = game.start().dismissOpeningRoll()
+        assertFalse(commands.needsDisableConfirmation(less))
+        game = game.addCommander(less.id)
+        val before = game
+        commands.activate(less)
+        activate(Action.CONFIRM_DISABLE)
+        assertEquals(before, game)
+        assertNull(panel)
+    }
+
+    @Test
+    fun crownTapEnablesAllConfirmsTheLastOrOpensThePartnerPicker() {
+        game = game.disableCommanders()
+        val crown = layout().targets.first { it.action == Action.COMMANDERS }
+        assertFalse(commands.needsDisableConfirmation(crown))
+        commands.activate(crown)
+        assertTrue(game.players.all { it.commanders.size == 1 })
+        assertNull(panel)
+
+        val enabled = game
+        assertTrue(commands.needsDisableConfirmation(crown))
+        commands.activate(crown)
+        assertEquals(enabled, game)
+        assertNull(panel)
+
+        game = game.addCommander(crown.id)
+        assertFalse(commands.needsDisableConfirmation(crown))
+        commands.activate(crown)
+        assertEquals(Panel.Commanders(crown.id), panel)
+    }
+
+    @Test
+    fun commanderListDuringPlayNeverOpensTheDisableWheel() {
+        val crown = layout().targets.first { it.action == Action.COMMANDERS }
+        game = game.start().dismissOpeningRoll()
+        assertFalse(commands.needsDisableConfirmation(crown))
+        commands.activate(crown)
+        assertEquals(Panel.Commanders(crown.id), panel)
+    }
+
+    @Test
+    fun editingAndResumingPreserveScoresCountersAndOpeningRoll() {
+        game = game.start().dismissOpeningRoll().adjustLife(1, -40).setCounter(2, "Poison", 3)
+        val prior = game
+        activate(Action.EDIT_LAYOUT)
+        assertEquals(prior.copy(playing = false), game)
+        activate(Action.HUB)
+        assertEquals(prior, game)
+        assertFalse(game.showOpeningRoll)
+        assertEquals(1, game.adjustLife(1, 1).players.first().life)
+        assertNull(panel)
+    }
+
+    @Test
+    fun onlyConfirmRestartsAndRollsAgainWithoutADialog() {
+        game = game.start().dismissOpeningRoll().adjustLife(1, -10).setCounter(2, "Poison", 3)
+        val prior = game
+        for (action in
+            listOf(
+                Action.HUB,
+                Action.DICE,
+                Action.MENU,
+                Action.PENCIL,
+                Action.RESTART,
+                Action.ROLL_DIE,
+                Action.CANCEL,
+            )) {
+            activate(action)
+            assertEquals(prior, game)
+            assertNull(panel)
+        }
+        activate(Action.CONFIRM)
+        assertTrue(game.playing)
+        assertTrue(game.showOpeningRoll)
+        assertEquals(prior.newGame().players, game.players)
+        assertEquals(prior.openingRollNumber + 1, game.openingRollNumber)
+        assertEquals(game.players.size, game.openingRoll.size)
+        assertNull(panel)
+    }
+
+    @Test
+    fun playOnlyCommandsCannotRestartASetupInProgress() {
+        val setup = game
+        activate(Action.CONFIRM)
+        activate(Action.EDIT_LAYOUT)
+        assertEquals(setup, game)
+        assertNull(panel)
+    }
+
     @Test
     fun presetStepsAreSharedWithoutOpeningADialog() {
         val number = layout().targets.first { it.action == Action.PRESET_UP }
@@ -74,7 +190,7 @@ class TableCommandsTest {
 
     @Test
     fun highlightAndDropAgreeEvenAtTheHubAndOutsideTheBoard() {
-        game = game.start()
+        game = game.start().dismissOpeningRoll()
         val board = layout()
         val commander = game.players.first().commanders.single().id
         for (point in listOf(board.hub.at, Pt(-2f, 30f), Pt(200f, 920f))) {
@@ -89,7 +205,7 @@ class TableCommandsTest {
 
     @Test
     fun tapAndHoldShareTheSameLifeCommand() {
-        game = game.start()
+        game = game.start().dismissOpeningRoll()
         val board = layout()
         commands.activate(board.targets.first { it.action == Action.UP })
         commands.activate(board.targets.first { it.action == Action.DOWN }, held = true)

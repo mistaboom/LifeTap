@@ -84,6 +84,12 @@ internal object LifeTapTheme {
         const val counterValue = 20f
         const val start = 16f
         const val first = 18f
+        const val die = 21f
+        const val dieResult = 26f
+        // Fractions of the fitted text size keep the mark proportional even in narrow seats.
+        const val underlineGap = .064f
+        const val underlineWeight = .038f
+        const val minimumUnderline = 1f
         const val scoreWidth = (TableMetrics.scoreHalfWidth - Pill.scorePadding) * 2f
     }
 
@@ -99,13 +105,24 @@ internal object LifeTapTheme {
         const val iconRevealStart = .38f
         const val dotRadius = 2.35f
         const val dotSpacing = 9f
+        val ring = 0xff22262b.toInt()
+        val confirmFill = 0xff135d43.toInt()
+        val confirmInk = 0xffc1ffdc.toInt()
+        val cancelFill = 0xff772d37.toInt()
+        val cancelInk = 0xffffd8d6.toInt()
+        val resultFill = 0xffa1f8da.toInt()
+        const val ringDesignWidth = TableMetrics.outerMenuRadius - TableMetrics.menuRadius
+        const val resultHalfWidth = 28f
+        const val resultHalfHeight = 19f
+        const val actionStroke = 3.2f
+        const val removalScale = 1.25f
+        const val slashGap = 5.5f
     }
 
     object Roll {
         const val frames = 9
         const val firstFrameMs = 55L
         const val slowdownMs = 12L
-        const val resultMs = 2600L
         const val winnerWash = 0x26ffffff
         const val winnerStroke = 9f
         const val otherShade = 0x55000000

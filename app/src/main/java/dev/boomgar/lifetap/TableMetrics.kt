@@ -15,6 +15,7 @@ internal object TableMetrics {
     const val setupHubRadius = 39f
     const val playHubRadius = 32f
     const val menuRadius = 104f
+    const val outerMenuRadius = 160f
     const val menuRing = 68f
     const val menuButtonRadius = 24f
     const val hubClearance = 44f

@@ -48,6 +48,8 @@ data class Game(
     val openingRoll: Map<Int, Int> = emptyMap(),
     /** Identifies a fresh roll even when two games happen to draw identical values. */
     val openingRollNumber: Long = 0,
+    /** Older games already finished their opening animation before this flag existed. */
+    val showOpeningRoll: Boolean = false,
 ) {
     val openingWinnerId: Int?
         get() = openingRoll.maxByOrNull { it.value }?.key
@@ -58,15 +60,19 @@ data class Game(
             playing = true,
             openingRoll = rollDistinct(players.map { it.id }, random),
             openingRollNumber = openingRollNumber + 1,
+            showOpeningRoll = true,
         )
     }
 
-    fun edit() = copy(playing = false)
+    fun dismissOpeningRoll() = if (showOpeningRoll) copy(showOpeningRoll = false) else this
+
+    fun edit() = copy(playing = false, showOpeningRoll = false)
 
     /** Preserve the layout, including which counters each seat has chosen to show. */
     fun newGame() =
         copy(
             openingRoll = emptyMap(),
+            showOpeningRoll = false,
             players =
                 players.map { p ->
                     p.copy(
@@ -141,6 +147,7 @@ data class Game(
         return copy(
             angles = rays,
             openingRoll = emptyMap(),
+            showOpeningRoll = false,
             players =
                 seats.mapIndexed { i, p ->
                     // Older saves lack rotationFixed. A nondefault angle was a manual edit.

@@ -6,6 +6,29 @@ import org.junit.Test
 
 class OpeningRollTest {
     @Test
+    fun visibilitySurvivesRestoreAndDismissalOnlyChangesVisibility() {
+        val setup = Game.create()
+        assertFalse(setup.showOpeningRoll)
+        val shown = Game.decode(setup.start().encode())
+        assertTrue(shown.showOpeningRoll)
+        val dismissed = shown.dismissOpeningRoll()
+        assertEquals(shown.copy(showOpeningRoll = false), dismissed)
+        assertSame(dismissed, dismissed.dismissOpeningRoll())
+        assertFalse(Game.decode(dismissed.encode()).showOpeningRoll)
+    }
+
+    @Test
+    fun savedRollFromBeforeVisibilityWasTrackedIsAlreadyDismissed() {
+        val old =
+            Game.decode(
+                """{"players":[{"id":1,"color":0,"life":40},{"id":2,"color":1,"life":40}],"angles":[],"playing":true,"openingRoll":{"1":8,"2":12},"openingRollNumber":1}"""
+            )
+        assertFalse(old.showOpeningRoll)
+        assertEquals(2, old.openingWinnerId)
+        assertFalse(old.edit().start().showOpeningRoll)
+    }
+
+    @Test
     fun everyTableSizeGetsDistinctFacesAndEachSeatCanWin() {
         val random = Random(743)
         for (count in Game.MIN_PLAYERS..Game.MAX_PLAYERS) {
@@ -33,14 +56,18 @@ class OpeningRollTest {
     fun saveAndLayoutEditsPreserveTheRollUntilTheRosterChanges() {
         val game = Game.create(3).start(Random(5))
         val edited = Game.decode(game.edit().encode()).update(1) { it.withRotation(90) }
+        assertFalse(edited.showOpeningRoll)
         val resumed = edited.start(Random(12))
+        assertFalse(resumed.showOpeningRoll)
         assertEquals(game.openingRoll, resumed.openingRoll)
         assertEquals(game.openingRollNumber, resumed.openingRollNumber)
         assertEquals(game.openingWinnerId, resumed.openingWinnerId)
-        for (changed in listOf(edited.removePlayer(1), edited.addPlayer(0))) {
+        for (changed in listOf(game.removePlayer(1), game.addPlayer(0))) {
+            assertFalse(changed.showOpeningRoll)
             assertTrue(changed.openingRoll.isEmpty())
             assertNull(changed.openingWinnerId)
             val next = changed.start()
+            assertTrue(next.showOpeningRoll)
             assertEquals(changed.players.map { it.id }.toSet(), next.openingRoll.keys)
             assertEquals(game.openingRollNumber + 1, next.openingRollNumber)
         }
@@ -51,7 +78,9 @@ class OpeningRollTest {
         val first = Game.create().start(Random(42))
         val reset = first.newGame()
         assertTrue(reset.openingRoll.isEmpty())
+        assertFalse(reset.showOpeningRoll)
         val next = reset.start(Random(42))
+        assertTrue(next.showOpeningRoll)
         assertEquals(first.openingRoll, next.openingRoll)
         assertNotSame(first.openingRoll, next.openingRoll)
         assertNotEquals(first.openingRollNumber, next.openingRollNumber)

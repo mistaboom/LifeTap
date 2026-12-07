@@ -15,13 +15,6 @@ private fun commanderLabel(p: Player, id: Int): String {
 }
 
 @Composable
-internal fun DisableCommanders(game: Game, finish: (Game) -> Unit) {
-    Heading("Turn off commanders?")
-    Note("This removes every crown, including partners, and clears commander damage and tax.")
-    Primary("Remove all commanders") { finish(game.disableCommanders()) }
-}
-
-@Composable
 internal fun CommanderList(game: Game, p: Player, finish: (Game) -> Unit, show: (Panel) -> Unit) {
     Heading(game.label(p.id))
     p.commanders.forEachIndexed { index, c ->
@@ -30,15 +23,14 @@ internal fun CommanderList(game: Game, p: Player, finish: (Game) -> Unit, show: 
             Secondary("$label   ·   Tax +${c.tax}") {
                 show(Panel.CommanderInfo(p.id, c.id))
             }
-        } else {
+        } else if (p.commanders.size > 1) {
             Secondary("Remove " + label.lowercase()) {
-                if (p.commanders.size == 1) show(Panel.Disable)
-                else finish(game.removeCommander(p.id, index))
+                finish(game.removeCommander(p.id, index))
             }
         }
     }
     if (!game.playing) {
-        Primary(if (p.commanders.isEmpty()) "Enable for everyone" else "Add commander") {
+        Primary("Add commander") {
             finish(game.addCommander(p.id))
         }
     }

@@ -5,7 +5,6 @@ import android.view.View
 import dev.boomgar.lifetap.LifeTapTheme.Roll
 import dev.boomgar.lifetap.model.Game
 import dev.boomgar.lifetap.model.rollDistinct
-import kotlin.math.abs
 
 internal data class RollFrame(val values: Map<Int, Int>, val winner: Int?)
 
@@ -17,24 +16,28 @@ internal class TableMotion(private val host: View, initial: Game, private val ch
     var roll: RollFrame? = null
         private set
 
-    var menuOpen = false
-        private set
-
-    var progress = 0f
-        private set
-
-    private var animator: ValueAnimator? = null
+    val wheel = RadialMenu(host, changed)
 
     fun sync(game: Game) {
         if (!game.playing) {
-            reset()
+            if (wheel.outer != Action.DISABLE) reset()
             return
         }
-        if (game.openingRollNumber == seenRoll) return
+        if (!game.showOpeningRoll) {
+            if (result != null) reset()
+            return
+        }
+        val restored = game.openingRollNumber == seenRoll
+        if (restored && result != null) return
         seenRoll = game.openingRollNumber
         val winner = game.openingWinnerId ?: return
         reset()
         result = RollFrame(game.openingRoll, winner)
+        // A restored table shows the saved result immediately, even after process death.
+        if (restored) {
+            reveal()
+            return
+        }
         step = 0
         if (ValueAnimator.areAnimatorsEnabled()) {
             cycle()
@@ -43,7 +46,6 @@ internal class TableMotion(private val host: View, initial: Game, private val ch
     }
 
     private val advance = Runnable { cycle() }
-    private val hide = Runnable { reset() }
 
     private fun cycle() {
         val final = result ?: return
@@ -56,48 +58,18 @@ internal class TableMotion(private val host: View, initial: Game, private val ch
         host.postDelayed(advance, Roll.firstFrameMs + Roll.slowdownMs * step++)
     }
 
-    private fun reveal() {
+    fun reveal() {
         host.removeCallbacks(advance)
         roll = result
-        changed()
-        host.postDelayed(hide, Roll.resultMs)
-    }
-
-    fun advanceRoll() {
-        if (roll?.winner == null && result != null) reveal() else reset()
-    }
-
-    fun menu(open: Boolean) {
-        animator?.cancel()
-        menuOpen = open
-        val end = if (open) 1f else 0f
-        if (!ValueAnimator.areAnimatorsEnabled() || progress == end) {
-            progress = end
-            changed()
-            return
-        }
-        animator =
-            ValueAnimator.ofFloat(progress, end).apply {
-                duration = (LifeTapTheme.Dial.durationMs * abs(end - progress)).toLong()
-                addUpdateListener {
-                    progress = it.animatedValue as Float
-                    if (progress == end) changed() else host.invalidate()
-                }
-                start()
-            }
         changed()
     }
 
     fun reset() {
-        if (result == null && !menuOpen && progress == 0f && animator == null) return
-        animator?.cancel()
-        animator = null
+        wheel.reset()
+        if (result == null) return
         host.removeCallbacks(advance)
-        host.removeCallbacks(hide)
         result = null
         roll = null
-        progress = 0f
-        menuOpen = false
         changed()
     }
 }

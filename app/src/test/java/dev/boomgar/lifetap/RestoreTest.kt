@@ -49,7 +49,7 @@ class RestoreTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val clock = shadowOf(Looper.getMainLooper())
         clock.idle()
-        val view = requireNotNull(table(controller.get().window.decorView))
+        var view = requireNotNull(table(controller.get().window.decorView))
         val density = view.resources.displayMetrics.density
         val layout = TableLayout(initial, view.width / density, view.height / density)
         tap(view, layout.hub.at)
@@ -57,13 +57,19 @@ class RestoreTest {
         val playing = saved()
         assertTrue(playing.playing && playing.openingWinnerId != null)
         clock.idleFor(4, TimeUnit.SECONDS)
+        controller.recreate()
+        clock.idle()
+        view = requireNotNull(table(controller.get().window.decorView))
+        assertTrue(saved().showOpeningRoll)
+        tap(view, layout.hub.at)
+        assertEquals(playing.dismissOpeningRoll(), saved())
         tap(view, layout.hub.at)
         clock.idleFor(400, TimeUnit.MILLISECONDS)
         controller.get().onBackPressedDispatcher.onBackPressed()
         clock.idleFor(400, TimeUnit.MILLISECONDS)
         val board = TableLayout(playing, view.width / density, view.height / density)
         tap(view, board.seats.first().controls.first { it.action == Action.UP }.at)
-        assertEquals(playing.adjustLife(1, 1), saved())
+        assertEquals(playing.dismissOpeningRoll().adjustLife(1, 1), saved())
         controller.pause().stop().destroy()
     }
 
@@ -71,7 +77,7 @@ class RestoreTest {
     fun activityRestoresAndContinuesTheSameGame() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("table", Context.MODE_PRIVATE)
-        val initial = Game.create(2).start().adjustLife(1, -40)
+        val initial = Game.create(2).start().dismissOpeningRoll().adjustLife(1, -40)
         prefs.edit().putString("game", initial.encode()).commit()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         repeat(2) { step ->

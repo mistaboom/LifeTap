@@ -15,7 +15,7 @@ class GameTest {
 
     @Test
     fun setupAndResumePreserveAnActiveZeroLifeSeat() {
-        val start = game.setStartingLife(20).start()
+        val start = game.setStartingLife(20).start().dismissOpeningRoll()
         assertTrue(start.players.all { it.life == 20 })
         val zero = start.adjustLife(first.id, -20)
         assertEquals(4, zero.players.size)

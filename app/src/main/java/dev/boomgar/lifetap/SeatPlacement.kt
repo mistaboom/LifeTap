@@ -17,7 +17,6 @@ internal class SeatPlacement(
     private val sector = board.sectors[index]
     private val angle = player.rotation.toFloat()
     private val origin = Pt(0f, 0f)
-
     private val center = sector.centerOutside(menuRadius, M.scoreHalfWidth)
 
     private fun local(p: Pt) = (p - center).rotate(-angle)
@@ -117,11 +116,12 @@ internal class SeatPlacement(
             else {
                 oldTools.map { local(it.at) }.reduce(Pt::plus) * (1f / oldTools.size)
             }
-        for (step in 36 downTo 4) {
-            val scale = step / 20f
+        for (step in 36 downTo 1) {
+            // Keep the digits legible while making room for setup tools in the smallest wedges.
+            val scale = max(.2f, step / 20f)
             if (scale < largestFit * .55f) break
             // If the full-size cluster only fits beyond the digits, also try a more compact row.
-            val unit = min(if (scale < largestFit * .85f) .85f else 1f, scale + .24f)
+            val unit = min(if (scale < largestFit * .85f) .85f else 1f, step / 20f + .24f)
             val margin = M.edgeMargin * unit / 2
             val w = M.scoreHalfWidth * scale
             val h = M.signOffset * scale + M.controlRadius * unit
@@ -247,3 +247,112 @@ internal class SeatPlacement(
         }
     }
 }
+
+/**
+ * When the ring leaves only a narrow strip beside the score, slide the existing controls together
+ * into a wider part of the slice. Keeping their relative positions prevents them crossing while the
+ * ring opens.
+ */
+internal class RingPlacement(
+    private val board: Board,
+    index: Int,
+    private val start: SeatLayout,
+    private val inner: Float,
+    private val outer: Float,
+) {
+    private val room = Placement(board.sectors[index].polygon)
+    private val parts =
+        start.controls.map {
+            Obstacle(
+                it.at,
+                clearance =
+                    it.radius *
+                        if (it.action == Action.COUNTERS && it.caption.isNotEmpty()) 1.7f else 1f,
+            )
+        } + Obstacle(start.number, clearance = start.size * M.scoreHalfWidth / M.scoreSize)
+
+    fun fit(centered: SeatLayout): SeatLayout {
+        val safe = clears(centered)
+        if (safe && centered.size >= 60f) return centered
+        var best: SeatLayout? = if (safe) centered else null
+        fun quality(end: SeatLayout) = end.size - (end.number - centered.number).length() * .07f
+        for (step in (if (start.size < 42f) 14 else 10) downTo 5) {
+            val scale = step / 10f
+            if (best != null && start.size * scale <= quality(best)) break
+            val offsets = parts.map {
+                Obstacle((it.at - start.number) * scale, clearance = it.clearance * scale + 1.5f)
+            }
+            val obstacles = buildList {
+                for ((i, offset) in offsets.withIndex()) {
+                    add(
+                        Obstacle(
+                            Pt(board.center.x, M.cameraY) - offset.at,
+                            clearance = M.cameraClearance + offset.clearance,
+                        )
+                    )
+                    // At fraction t each part is (1-t)*start + t*(anchor+offset).
+                    // Solve for the forbidden disk in anchor coordinates.
+                    for (frame in 1..8) {
+                        val t = frame / 8f
+                        val from = parts[i]
+                        val at = (board.center - from.at * (1f - t)) * (1f / t) - offset.at
+                        val radius =
+                            ringRadius(inner, outer, t) +
+                                from.clearance * (1f - t) +
+                                offset.clearance * t
+                        add(Obstacle(at, clearance = radius / t))
+                    }
+                }
+            }
+            val anchor =
+                room.nearest(centered.number, 0f, 0f, obstacles, room.contain(offsets)) ?: continue
+            val moved =
+                start.copy(
+                    number = anchor,
+                    size = start.size * scale,
+                    controls =
+                        start.controls.mapIndexed { i, button ->
+                            button.copy(at = anchor + offsets[i].at, radius = button.radius * scale)
+                        },
+                )
+            if (best == null || quality(moved) > quality(best)) best = moved
+        }
+        return best ?: centered
+    }
+
+    private fun clears(end: SeatLayout): Boolean {
+        for (frame in 1..10) {
+            val t = frame / 10f
+            val number = start.number + (end.number - start.number) * t
+            val digits = (start.size * (1f - t) + end.size * t) * M.scoreHalfWidth / M.scoreSize
+            if ((number - board.center).length() < ringRadius(inner, outer, t) + digits)
+                return false
+            val positions =
+                start.controls.mapIndexed { i, a ->
+                    val b = end.controls[i]
+                    a.at + (b.at - a.at) * t
+                }
+            for ((i, at) in positions.withIndex()) {
+                val radius = start.controls[i].radius * (1f - t) + end.controls[i].radius * t
+                if ((at - board.center).length() < ringRadius(inner, outer, t) + radius)
+                    return false
+                when (start.controls[i].action) {
+                    Action.UP,
+                    Action.DOWN,
+                    Action.PRESET_UP,
+                    Action.PRESET_DOWN -> Unit
+                    else -> if ((at - number).length() < digits + radius) return false
+                }
+                for (j in 0 until i) {
+                    if ((at - positions[j]).length() < max(M.minimumHitRadius, radius * 1.7f))
+                        return false
+                }
+            }
+        }
+        return true
+    }
+}
+
+// Let the controls start moving before the disk fills the space they leave.
+internal fun ringRadius(inner: Float, outer: Float, progress: Float) =
+    inner + (outer - inner) * progress * progress

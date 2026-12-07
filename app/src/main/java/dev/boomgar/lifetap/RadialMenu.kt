@@ -1,0 +1,116 @@
+package dev.boomgar.lifetap
+
+import android.animation.ValueAnimator
+import android.view.View
+import kotlin.math.abs
+
+/**
+ * The two rings share one animation timeline. Depth 0 is the table, 1 is the inner wheel and 2 is
+ * the outer ring. Reversing direction always starts at the visible depth.
+ */
+internal class RadialMenu(private val host: View, private val changed: () -> Unit) {
+    private var animator: ValueAnimator? = null
+    private var depth = 0f
+    private var destination = 0f
+    val progress
+        get() = if (outer == Action.DISABLE) 0f else depth.coerceAtMost(1f)
+
+    val outerProgress
+        get() = if (outer == Action.DISABLE) depth else (depth - 1f).coerceAtLeast(0f)
+
+    val open
+        get() = destination > 0f
+
+    val visible
+        get() = open || depth > 0f
+
+    var outer: Action? = null
+        private set
+
+    var rolls: Map<Int, Int> = emptyMap()
+        private set
+
+    /** Keep the selected icon bright. Only its own branch can accept input. */
+    fun enabled(action: Action): Boolean =
+        when (action) {
+            Action.HUB,
+            Action.BACKGROUND -> true
+            Action.MENU -> false
+            Action.DICE,
+            Action.RESTART,
+            Action.PENCIL -> open && (outer == null || action == outer && destination == 2f)
+            Action.CONFIRM -> expanded(Action.RESTART)
+            Action.CONFIRM_DISABLE -> expanded(Action.DISABLE)
+            Action.EDIT_LAYOUT -> expanded(Action.PENCIL)
+            Action.ROLL_DIE -> expanded(Action.DICE)
+            Action.CANCEL ->
+                expanded(Action.RESTART) || expanded(Action.PENCIL) || expanded(Action.DISABLE)
+            else -> !visible
+        }
+
+    // A moving confirmation must not accept a tap meant for a different control.
+    private fun expanded(action: Action) =
+        outer == action && open && depth == destination && outerProgress == 1f
+
+    fun confirmDisable() {
+        outer = Action.DISABLE
+        animateTo(1f)
+    }
+
+    fun select(action: Action) {
+        if (!enabled(action)) return
+        if (outer == action) back()
+        else {
+            outer = action
+            animateTo(2f)
+        }
+    }
+
+    fun roll(sides: Int) {
+        if (!expanded(Action.DICE)) return
+        rolls = rolls + (sides to Dice.roll(sides))
+        changed()
+    }
+
+    fun toggle() {
+        if (open) back() else animateTo(1f)
+    }
+
+    fun back() = animateTo(if (destination == 2f) 1f else 0f)
+
+    fun close() = animateTo(0f)
+
+    fun reset() {
+        if (!visible && outer == null) return
+        animator?.cancel()
+        animator = null
+        destination = 0f
+        frame(0f)
+    }
+
+    private fun frame(value: Float) {
+        depth = value
+        val base = if (outer == Action.DISABLE) 0f else 1f
+        if (depth <= base && destination <= base) {
+            outer = null
+            rolls = emptyMap()
+        }
+        if (depth == destination) changed() else host.invalidate()
+    }
+
+    private fun animateTo(end: Float) {
+        animator?.cancel()
+        destination = end
+        if (!ValueAnimator.areAnimatorsEnabled() || depth == end) {
+            frame(end)
+            return
+        }
+        animator =
+            ValueAnimator.ofFloat(depth, end).apply {
+                duration = (LifeTapTheme.Dial.durationMs * abs(end - depth)).toLong()
+                addUpdateListener { frame(it.animatedValue as Float) }
+                start()
+            }
+        changed()
+    }
+}

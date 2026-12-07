@@ -31,6 +31,7 @@ internal class TablePainter {
         }
     private val bounds = Rect()
     private val path = Path()
+    private val display = Path()
     private val dark = Style.dark
     private val ivory = Style.ivory
 
@@ -41,6 +42,7 @@ internal class TablePainter {
         commanderId: Int?,
         deltas: Map<Int, Int>,
         roll: RollFrame? = null,
+        cornerRadii: FloatArray? = null,
     ) {
         val board = layout.board
         val players = layout.game.players
@@ -60,6 +62,20 @@ internal class TablePainter {
             path.moveTo(board.center.x, board.center.y)
             for (point in sector.polygon) path.lineTo(point.x, point.y)
             path.close()
+            // Stroke the intersection itself. Clipping a square outline to the physical
+            // display would cut the stroke away entirely along each rounded corner.
+            if (cornerRadii != null && (p.id == roll?.winner || p.id == highlighted)) {
+                display.rewind()
+                display.addRoundRect(
+                    0f,
+                    0f,
+                    board.width,
+                    board.height,
+                    cornerRadii,
+                    Path.Direction.CW,
+                )
+                path.op(display, Path.Op.INTERSECT)
+            }
             val reach = sector.polygon.maxOf { (it - sector.center).length() }
             fill.color = Color.WHITE
             fill.shader =
@@ -113,7 +129,7 @@ internal class TablePainter {
                 }
             }
         }
-        board.ends.forEachIndexed { index, end ->
+        board.ends.forEach { end ->
             canvas.drawLine(
                 board.center.x,
                 board.center.y,
@@ -121,11 +137,16 @@ internal class TablePainter {
                 end.y,
                 stroke(Style.dividerStroke, dark),
             )
-            if (roll == null && !layout.game.playing) {
-                canvas.divider(board.center, end, layout.dividers.filter { it.ray == index })
-            }
         }
         if (roll != null) return
+        if (!layout.game.playing) {
+            val remaining = 1f - layout.outerProgress
+            canvas.fading(remaining * remaining * remaining) {
+                board.ends.forEachIndexed { index, end ->
+                    divider(board.center, end, layout.dividers.filter { it.ray == index })
+                }
+            }
+        }
         canvas.hub(layout)
         if (owner != null && drag != null) {
             canvas.at(drag) {
@@ -335,8 +356,24 @@ internal class TablePainter {
 
     private fun Canvas.hub(layout: TableLayout) {
         val hub = layout.hub
+        if (layout.outerProgress > 0f) outerRing(layout)
         if (!layout.game.playing) {
-            startButton(hub)
+            if (layout.outer == Action.DISABLE && layout.outerProgress > 0f) {
+                at(hub.at) {
+                    drawCircle(
+                        0f,
+                        0f,
+                        hub.radius + Style.menuOutlineWidth,
+                        solid(Style.menuOutline),
+                    )
+                    drawCircle(0f, 0f, hub.radius, solid(dark))
+                    scale(Dial.removalScale, Dial.removalScale)
+                    crown(ivory)
+                    drawLine(-12f, -12f, 12f, 12f, stroke(Dial.slashGap, dark))
+                    drawLine(-12f, -12f, 12f, 12f, stroke(Dial.iconStroke, ivory))
+                }
+                fading(1f - layout.outerProgress) { startButton(hub) }
+            } else startButton(hub)
             return
         }
         val progress = layout.menuProgress.coerceIn(0f, 1f)
@@ -355,32 +392,93 @@ internal class TablePainter {
                     centerRadius,
                     solid(faded(ivory, (reveal * Dial.centerFillOpacity).roundToInt())),
                 )
-                val separator =
-                    stroke(
-                        Dial.separatorWidth,
-                        faded(ivory, (reveal * Dial.separatorOpacity).roundToInt()),
-                    )
-                // Each spoke bisects the gap between neighboring actions.
-                for (target in layout.menuButtons) {
-                    val v = target.at - hub.at
-                    if (v.length() == 0f) continue
-                    val ray = (v * (1f / v.length())).rotate(180f / layout.menuButtons.size)
-                    val inner = ray * (centerRadius + Dial.separatorInset)
-                    val outer = ray * (radius - Dial.separatorInset)
-                    drawLine(inner.x, inner.y, outer.x, outer.y, separator)
-                }
+                spokes(hub.at, layout.menuButtons, centerRadius, radius, reveal)
             }
             menuToggle(progress)
         }
         if (reveal == 0f) return
         for (target in layout.menuButtons) {
-            val active = target.action == Action.RESTART
-            val opacity = if (active) 255 else Dial.inactiveOpacity
+            val dim = if (target.action == layout.outer) 0f else layout.outerProgress
+            val opacity = 255f - dim * (255 - Dial.inactiveOpacity)
             val color = faded(ivory, (opacity * reveal).roundToInt())
             at(target.at, scale = reveal) {
                 menuIcon(target.action, color)
             }
         }
+    }
+
+    /** Bisect adjacent targets, matching the nearest-button rule used for touches. */
+    private fun Canvas.spokes(
+        center: Pt,
+        buttons: List<Target>,
+        innerRadius: Float,
+        outerRadius: Float,
+        progress: Float,
+    ) {
+        val inset = Dial.separatorInset * progress
+        if (outerRadius - innerRadius <= 2f * inset) return
+        val separator =
+            stroke(
+                Dial.separatorWidth,
+                faded(ivory, (progress * Dial.separatorOpacity).roundToInt()),
+            )
+        for (target in buttons) {
+            val v = target.at - center
+            val length = v.length()
+            if (length == 0f) continue
+            val ray = (v * (1f / length)).rotate(180f / buttons.size)
+            val inner = ray * (innerRadius + inset)
+            val outer = ray * (outerRadius - inset)
+            drawLine(inner.x, inner.y, outer.x, outer.y, separator)
+        }
+    }
+
+    /** Paint behind the inner disk. Its edge masks the center of the expanding ring. */
+    private fun Canvas.outerRing(layout: TableLayout) {
+        val r = layout.outerRadius
+        val progress = layout.outerProgress
+        val scale = min(progress, (r - layout.menuRadius) / Dial.ringDesignWidth)
+        if (scale <= 0f) return
+        at(layout.hub.at) {
+            drawCircle(0f, 0f, r + Style.menuOutlineWidth, solid(Style.menuOutline))
+            if (layout.outer == Action.DICE) {
+                drawCircle(0f, 0f, r, solid(Dial.ring))
+            } else {
+                drawCircle(0f, 0f, r, solid(Dial.cancelFill))
+                drawArc(-r, -r, r, r, -90f, 180f, true, solid(Dial.confirmFill))
+            }
+            spokes(layout.hub.at, layout.outerButtons, layout.menuRadius, r, progress)
+        }
+        for (target in layout.outerButtons) {
+            at(target.at, target.angle, scale) {
+                when (target.action) {
+                    Action.ROLL_DIE -> dieLabel(target.caption, target.sides in layout.rolls)
+                    Action.EDIT_LAYOUT,
+                    Action.CONFIRM_DISABLE,
+                    Action.CONFIRM ->
+                        poly(Dial.confirmInk, Dial.actionStroke, -12f, 0f, -4f, 8f, 12f, -9f)
+                    Action.CANCEL -> {
+                        rotate(45f)
+                        sign(true, 14f, Dial.cancelInk, Dial.actionStroke)
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun Canvas.dieLabel(caption: String, rolled: Boolean) {
+        val w = Dial.resultHalfWidth
+        val h = Dial.resultHalfHeight
+        if (rolled) drawRoundRect(-w, -h, w, h, h, h, solid(Dial.resultFill))
+        label(
+            caption,
+            0f,
+            0f,
+            if (rolled) Type.dieResult else Type.die,
+            2 * w - 8f,
+            if (rolled) dark else ivory,
+        )
     }
 
     private fun Canvas.startButton(hub: Target) =
@@ -444,6 +542,25 @@ internal class TablePainter {
                     stroke(Dial.iconStroke, color),
                 )
                 poly(color, Dial.iconStroke, -10f, -10f, -10f, -2f, -2f, -2f)
+            }
+            Action.PENCIL -> {
+                poly(
+                    color,
+                    Dial.iconStroke,
+                    -10f,
+                    10f,
+                    -8f,
+                    3f,
+                    5f,
+                    -10f,
+                    10f,
+                    -5f,
+                    -3f,
+                    8f,
+                    -10f,
+                    10f,
+                )
+                drawLine(2f, -7f, 7f, -2f, line)
             }
             Action.MENU -> {
                 for (y in -7..7 step 7) drawLine(
@@ -546,6 +663,12 @@ internal class TablePainter {
         if (measured > limit) type.textSize = size * limit / measured
         type.getTextBounds(text, 0, text.length, bounds)
         drawText(text, x, y - bounds.exactCenterY(), type)
+        if (needsOrientationMark(text)) {
+            val weight = (type.textSize * Type.underlineWeight).coerceAtLeast(Type.minimumUnderline)
+            val bottom = y + bounds.height() / 2f + type.textSize * Type.underlineGap + weight / 2f
+            val half = bounds.width() / 2f
+            drawLine(x - half, bottom, x + half, bottom, stroke(weight, color))
+        }
     }
 
     private fun solid(color: Int) = fill.apply { this.color = color }
@@ -556,6 +679,15 @@ internal class TablePainter {
     }
 
     private fun faded(color: Int, alpha: Int) = (color and 0xffffff) or (alpha shl 24)
+
+    /** Fade a complete control as a unit, so its overlapping strokes stay opaque to one another. */
+    private inline fun Canvas.fading(opacity: Float, draw: Canvas.() -> Unit) {
+        if (opacity <= 0f) return
+        if (opacity >= 1f) return draw()
+        val saved = saveLayerAlpha(null, (255f * opacity).roundToInt())
+        draw()
+        restoreToCount(saved)
+    }
 
     private inline fun Canvas.at(
         p: Pt,
@@ -570,4 +702,25 @@ internal class TablePainter {
             draw()
         }
     }
+}
+
+/** Mark a numeric readout if someone across the table could read it in reverse. */
+internal fun needsOrientationMark(text: String): Boolean {
+    val first =
+        when (text.firstOrNull()) {
+            '+',
+            '-',
+            '−' -> 1
+            else -> 0
+        }
+    // A trailing zero would become a leading zero. The table never prints padded values.
+    if (first >= text.length || text.last() == '0') return false
+    var ambiguous = false
+    for (i in first until text.length) {
+        val digit = text[i]
+        if (digit !in "0125689") return false
+        if (digit == '6' || digit == '9' || digit != text[text.lastIndex - i + first])
+            ambiguous = true
+    }
+    return ambiguous
 }

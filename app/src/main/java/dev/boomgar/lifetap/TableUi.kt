@@ -11,10 +11,6 @@ fun Game.label(id: Int): String {
 }
 
 sealed interface Panel {
-    data object Rematch : Panel
-
-    data object Disable : Panel
-
     data class Commanders(val id: Int) : Panel
 
     data class CommanderInfo(val id: Int, val commander: Int) : Panel

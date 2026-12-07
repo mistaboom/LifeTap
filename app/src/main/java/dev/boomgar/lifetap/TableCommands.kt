@@ -12,12 +12,26 @@ internal class TableCommands(
     private val feedback: () -> Unit,
     private val lifeChanged: (Int, Int) -> Unit,
 ) {
+    fun needsDisableConfirmation(t: Target): Boolean {
+        val game = current()
+        return !game.playing &&
+            (t.action == Action.LESS || t.action == Action.COMMANDERS) &&
+            game.players.find { it.id == t.id }?.commanders?.size == 1
+    }
+
     fun activate(t: Target, held: Boolean = false) {
         val game = current()
         when (t.action) {
             Action.HUB -> if (!game.playing) change(game.start())
-            Action.RESTART -> if (game.playing) show(Panel.Rematch)
+            Action.CONFIRM -> if (game.playing) change(game.newGame().start())
+            Action.EDIT_LAYOUT -> if (game.playing) change(game.edit())
+            Action.CONFIRM_DISABLE -> if (!game.playing) change(game.disableCommanders())
+            Action.DISABLE,
             Action.DICE,
+            Action.PENCIL,
+            Action.RESTART,
+            Action.ROLL_DIE,
+            Action.CANCEL,
             Action.MENU -> Unit
             Action.UP,
             Action.DOWN -> {
@@ -41,12 +55,17 @@ internal class TableCommands(
             }
             Action.MORE -> change(game.addCommander(t.id))
             Action.LESS -> {
-                val seat = game.players.first { it.id == t.id }
-                if (seat.commanders.size > 1)
+                val seat = game.players.find { it.id == t.id } ?: return
+                if (!game.playing && seat.commanders.size > 1)
                     change(game.removeCommander(t.id, seat.commanders.lastIndex))
-                else show(Panel.Disable)
             }
-            Action.COMMANDERS -> show(Panel.Commanders(t.id))
+            Action.COMMANDERS -> {
+                val seat = game.players.find { it.id == t.id } ?: return
+                when {
+                    game.playing || seat.commanders.size > 1 -> show(Panel.Commanders(t.id))
+                    seat.commanders.isEmpty() -> change(game.addCommander(t.id))
+                }
+            }
             Action.CROWN -> show(Panel.CommanderInfo(t.id, t.commander))
             Action.COUNTERS -> show(Panel.Counters(t.id))
             Action.DIVIDER -> Unit
