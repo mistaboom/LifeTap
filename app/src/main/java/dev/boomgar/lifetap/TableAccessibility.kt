@@ -1,0 +1,88 @@
+package dev.boomgar.lifetap
+
+import android.graphics.Rect
+import android.os.Bundle
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
+import dev.boomgar.lifetap.geometry.Pt
+import kotlin.math.roundToInt
+
+/** Expose the same seat actions to TalkBack as virtual buttons on the canvas. */
+internal class TableAccessibility(
+    host: View,
+    private val density: Float,
+    private val scene: () -> TableLayout,
+    private val activate: (Target, Boolean) -> Unit,
+) : ExploreByTouchHelper(host) {
+    override fun getVirtualViewAt(x: Float, y: Float): Int {
+        val layout = scene()
+        val hit = layout.hit(Pt(x / density, y / density))
+        return layout.targets
+            .indexOfFirst {
+                it.action == hit.action && it.id == hit.id && it.extra == hit.extra
+            }
+            .takeIf { it >= 0 } ?: INVALID_ID
+    }
+
+    override fun getVisibleVirtualViews(ids: MutableList<Int>) {
+        ids.addAll(scene().targets.indices)
+    }
+
+    override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+        val layout = scene()
+        val t = layout.targets.getOrNull(id)
+        if (t == null) {
+            node.contentDescription = "Unavailable"
+            setBoundsInScreenFromBoundsInParent(node, Rect(0, 0, 1, 1))
+            return
+        }
+        val game = layout.game
+        val p = game.players.find { it.id == t.id }
+        val prefix = if (p == null) "" else game.label(t.id) + ", " + p.life + " life. "
+        node.contentDescription =
+            prefix +
+                when (t.action) {
+                    Action.HUB -> if (game.playing) "Table menu" else "Start game"
+                    Action.ADD -> "Insert player at divider " + (t.extra + 1)
+                    Action.REMOVE -> "Remove player at divider " + (t.extra + 1)
+                    Action.DIVIDER -> "Divider"
+                    Action.NUMBER -> "Edit starting life and color"
+                    Action.ROTATE -> "Rotate 45 degrees"
+                    Action.MORE -> "Add commander"
+                    Action.LESS -> "Remove commander"
+                    Action.COMMANDERS -> "Commanders"
+                    Action.CROWN -> "Commander " + t.caption
+                    Action.COUNTERS -> "Counters " + t.caption
+                    Action.UP -> "Gain one. Hold for ten."
+                    Action.DOWN -> "Lose one. Hold for ten."
+                }
+        node.className = "android.widget.Button"
+        node.isClickable = true
+        node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+        if (t.action == Action.UP || t.action == Action.DOWN) {
+            node.isLongClickable = true
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
+        }
+        fun px(dp: Float) = (dp * density).roundToInt()
+        val r = t.radius.coerceAtLeast(20f)
+        setBoundsInScreenFromBoundsInParent(
+            node,
+            Rect(px(t.at.x - r), px(t.at.y - r), px(t.at.x + r), px(t.at.y + r)),
+        )
+    }
+
+    override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
+        val t = scene().targets.getOrNull(id) ?: return false
+        if (
+            action != AccessibilityNodeInfo.ACTION_CLICK &&
+                action != AccessibilityNodeInfo.ACTION_LONG_CLICK
+        )
+            return false
+        activate(t, action == AccessibilityNodeInfo.ACTION_LONG_CLICK)
+        sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
+        return true
+    }
+}

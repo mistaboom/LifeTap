@@ -1,0 +1,57 @@
+package dev.boomgar.lifetap
+
+import android.content.Context
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import androidx.test.core.app.ApplicationProvider
+import dev.boomgar.lifetap.model.Game
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w412dp-h916dp-mdpi")
+class RestoreTest {
+    private fun table(view: View): TableView? {
+        if (view is TableView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) table(view.getChildAt(i))?.let {
+                return it
+            }
+        }
+        return null
+    }
+
+    @Test
+    fun activityRestoresAndContinuesTheSameGame() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("table", Context.MODE_PRIVATE)
+        val initial = Game.create(2).start().adjustLife(1, -40)
+        prefs.edit().putString("game", initial.encode()).commit()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        repeat(2) { step ->
+            shadowOf(Looper.getMainLooper()).idle()
+            val view = requireNotNull(table(controller.get().window.decorView))
+            assertTrue(view.width > 0 && view.height > 0)
+            val density = view.resources.displayMetrics.density
+            val layout = TableLayout(initial, view.width / density, view.height / density)
+            val up = layout.seats.first().controls.first { it.action == Action.UP }.at
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0, 0, action, up.x * density, up.y * density, 0)
+                view.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            val saved = Game.decode(requireNotNull(prefs.getString("game", null)))
+            assertEquals(initial.adjustLife(1, step + 1), saved)
+            if (step == 0) controller.recreate()
+        }
+        controller.pause().stop().destroy()
+    }
+}

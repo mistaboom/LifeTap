@@ -1,0 +1,235 @@
+package dev.boomgar.lifetap.model
+
+import dev.boomgar.lifetap.geometry.Board
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable data class Shift(val x: Float = 0f, val y: Float = 0f)
+
+/** Damage is keyed by recipient ID. Seat order, color and rotation can all change. */
+@Serializable
+data class Commander(
+    val id: Int,
+    val casts: Int = 0,
+    val damage: Map<Int, Int> = emptyMap(),
+) {
+    val tax: Int
+        get() = (casts * 2L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
+
+@Serializable
+data class Player(
+    val id: Int,
+    val color: Int,
+    val life: Int,
+    val rotation: Int = 0,
+    val number: Shift = Shift(),
+    val tools: Shift = Shift(),
+    val commanders: List<Commander> = emptyList(),
+    val counters: Map<String, Int> = emptyMap(),
+    val pinned: String? = null,
+) {
+    val visibleCounter: String?
+        get() = pinned?.takeIf { it in counters } ?: counters.keys.firstOrNull()
+}
+
+@Serializable
+data class Game(
+    val players: List<Player>,
+    val angles: List<Float>,
+    val playing: Boolean = false,
+    val startingLife: Int = 40,
+    private val nextId: Int =
+        players.maxOf { p ->
+            maxOf(p.id, p.commanders.maxOfOrNull { it.id } ?: 0)
+        } + 1,
+) {
+    fun start() = copy(playing = true)
+
+    fun edit() = copy(playing = false)
+
+    /** Preserve the layout, including which counters each seat has chosen to show. */
+    fun newGame() =
+        copy(
+            players =
+                players.map { p ->
+                    p.copy(
+                        life = startingLife,
+                        commanders = p.commanders.map { Commander(it.id) },
+                        counters = p.counters.mapValues { 0 },
+                    )
+                }
+        )
+
+    fun setStartingLife(value: Int) =
+        copy(
+            startingLife = value,
+            players = players.map { it.copy(life = value) },
+        )
+
+    fun update(id: Int, change: (Player) -> Player) =
+        copy(players = players.map { if (it.id == id) change(it) else it })
+
+    fun adjustLife(id: Int, delta: Int) = update(id) { it.copy(life = it.life.plusBounded(delta)) }
+
+    fun setCounter(id: Int, key: String, value: Int?) =
+        update(id) {
+            it.copy(
+                counters = if (value == null) it.counters - key else it.counters + (key to value),
+                pinned = it.pinned.takeUnless { pin -> pin == key && value == null },
+            )
+        }
+
+    /** Insert before [index], or append when index equals the player count. */
+    fun addPlayer(index: Int, angles: List<Float> = emptyList()): Game {
+        if (players.size >= MAX_PLAYERS || index !in 0..players.size) return this
+        val color = (0 until MAX_PLAYERS).first { c -> players.none { it.color == c } }
+        val commanders =
+            if (players.any { it.commanders.isNotEmpty() }) {
+                listOf(Commander(nextId + 1))
+            } else emptyList()
+        val added = Player(nextId, color, startingLife, commanders = commanders)
+        val seats = players.toMutableList().apply { add(index, added) }
+        return copy(nextId = nextId + 1 + commanders.size).arrange(seats, angles)
+    }
+
+    fun removePlayer(id: Int, angles: List<Float> = emptyList()): Game {
+        if (players.size <= MIN_PLAYERS || players.none { it.id == id }) return this
+        val seats =
+            players
+                .filterNot { it.id == id }
+                .map { p ->
+                    p.copy(commanders = p.commanders.map { it.copy(damage = it.damage - id) })
+                }
+        return arrange(seats, angles)
+    }
+
+    private fun arrange(seats: List<Player>, rays: List<Float>): Game {
+        require(rays.isEmpty() || rays.size == seats.size)
+        return copy(
+            angles = rays.ifEmpty { defaultAngles(seats.size) },
+            players =
+                seats.mapIndexed { i, p ->
+                    p.copy(
+                        rotation = Board.defaultRotation(seats.size, i).toInt(),
+                        number = Shift(),
+                        tools = Shift(),
+                    )
+                },
+        )
+    }
+
+    fun addCommander(id: Int): Game {
+        val player = players.find { it.id == id } ?: return this
+        if (player.commanders.isEmpty()) {
+            return copy(
+                players =
+                    players.mapIndexed { i, p ->
+                        p.copy(commanders = listOf(Commander(nextId + i)))
+                    },
+                nextId = nextId + players.size,
+            )
+        }
+        return update(id) { it.copy(commanders = it.commanders + Commander(nextId)) }
+            .copy(nextId = nextId + 1)
+    }
+
+    fun removeCommander(id: Int, index: Int): Game {
+        val player = players.find { it.id == id } ?: return this
+        if (index !in player.commanders.indices) return this
+        if (player.commanders.size == 1) return disableCommanders()
+        return update(id) {
+            it.copy(commanders = it.commanders.filterIndexed { i, _ -> i != index })
+        }
+    }
+
+    fun disableCommanders() = copy(players = players.map { it.copy(commanders = emptyList()) })
+
+    private fun updateCommander(id: Int, change: (Commander) -> Commander) =
+        copy(
+            players =
+                players.map { p ->
+                    if (p.commanders.none { it.id == id }) p
+                    else
+                        p.copy(
+                            commanders = p.commanders.map { if (it.id == id) change(it) else it }
+                        )
+                }
+        )
+
+    fun setCasts(commanderId: Int, value: Int) =
+        updateCommander(commanderId) { it.copy(casts = value.coerceAtLeast(0)) }
+
+    /** Correct a running total independently of life. */
+    fun setDamage(commanderId: Int, targetId: Int, value: Int): Game {
+        if (players.none { it.id == targetId }) return this
+        return updateCommander(commanderId) {
+            val damage = if (value <= 0) it.damage - targetId else it.damage + (targetId to value)
+            it.copy(damage = damage)
+        }
+    }
+
+    fun dealDamage(
+        commanderId: Int,
+        targetId: Int,
+        amount: Int,
+        subtractLife: Boolean = true,
+    ): Game {
+        if (amount <= 0) return this
+        val commander =
+            players.firstNotNullOfOrNull { p ->
+                p.commanders.find { it.id == commanderId }
+            } ?: return this
+        val total = (commander.damage[targetId] ?: 0).plusBounded(amount)
+        val result = setDamage(commanderId, targetId, total)
+        return if (subtractLife) result.adjustLife(targetId, -amount) else result
+    }
+
+    fun encode(): String = json.encodeToString(this)
+
+    companion object {
+        const val MIN_PLAYERS = 2
+        const val MAX_PLAYERS = 6
+        private val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
+        // Used before the display is measured. An actual screen can supply its own rays.
+        private fun defaultAngles(count: Int) = Board.defaults(count, 400f, 890f)
+
+        fun create(
+            count: Int = 4,
+            angles: List<Float> = emptyList(),
+            startingLife: Int = 40,
+            commanders: Boolean = true,
+        ): Game {
+            require(count in MIN_PLAYERS..MAX_PLAYERS)
+            val seats =
+                List(count) { i ->
+                    Player(
+                        id = i + 1,
+                        color = i,
+                        life = startingLife,
+                        commanders =
+                            if (commanders) listOf(Commander(count + i + 1)) else emptyList(),
+                    )
+                }
+            return Game(seats, angles, startingLife = startingLife).arrange(seats, angles)
+        }
+
+        fun decode(text: String): Game =
+            json.decodeFromString<Game>(text).also { game ->
+                val seats = game.players
+                require(seats.size in MIN_PLAYERS..MAX_PLAYERS)
+                require(game.angles.size == seats.size && game.angles.all { it.isFinite() })
+                val ids = seats.map { it.id } + seats.flatMap { p -> p.commanders.map { it.id } }
+                require(ids.distinct().size == ids.size && ids.all { it < game.nextId })
+                require(seats.all { it.commanders.isEmpty() == seats.first().commanders.isEmpty() })
+            }
+    }
+}
+
+private fun Int.plusBounded(delta: Int): Int =
+    (toLong() + delta).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
