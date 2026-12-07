@@ -8,6 +8,17 @@ import org.junit.Test
 
 class ThemeTest {
     @Test
+    fun previousChoicesResolveToTheirReplacementPalettes() {
+        assertEquals("ice", LifeTapTheme.byId(null).id)
+        assertEquals("ice", LifeTapTheme.byId("arcade").id)
+        assertEquals("ice", LifeTapTheme.byId("tide").id)
+        assertEquals("fire", LifeTapTheme.byId("ember").id)
+        assertEquals("fresco", LifeTapTheme.byId("sorbet").id)
+        assertEquals("paper", LifeTapTheme.byId("paper").id)
+        assertEquals("blackout", LifeTapTheme.byId("blackout").id)
+    }
+
+    @Test
     fun everyTableUsesTheFirstColorsInTheSameOrderAsSeatsJoinAndLeave() {
         val themes = LifeTapTheme.themes
         assertEquals(themes.size, themes.map { it.id }.distinct().size)

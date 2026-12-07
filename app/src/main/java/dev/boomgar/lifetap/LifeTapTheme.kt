@@ -15,7 +15,18 @@ internal object LifeTapTheme {
     val themes = tableThemes
     val default = themes.first()
 
-    fun byId(id: String?) = themes.firstOrNull { it.id == id } ?: default
+    fun byId(id: String?): TableTheme {
+        // Keep existing installs in the closest color family when a palette is retired.
+        val current =
+            when (id) {
+                "arcade",
+                "tide" -> "ice"
+                "ember" -> "fire"
+                "sorbet" -> "fresco"
+                else -> id
+            }
+        return themes.firstOrNull { it.id == current } ?: default
+    }
 
     @Composable
     operator fun invoke(theme: TableTheme = default, content: @Composable () -> Unit) =

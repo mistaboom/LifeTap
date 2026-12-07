@@ -15,8 +15,8 @@ android {
         applicationId = "dev.boomgar.lifetap"
         minSdk = 35
         targetSdk = 37
-        versionCode = 13
-        versionName = "0.11.0"
+        versionCode = 14
+        versionName = "0.12.0"
     }
 
     buildFeatures { compose = true }

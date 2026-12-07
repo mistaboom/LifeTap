@@ -71,10 +71,12 @@ class ThemePaintTest {
         val game = Game.create(6).start().dismissOpeningRoll()
         val gap = 24f
         val title = 82f
+        val columns = 4
+        val rows = (themes.size + columns - 1) / columns
         val image =
             Bitmap.createBitmap(
-                ((boardWidth + gap) * themes.size + gap).roundToInt(),
-                (boardHeight + title + gap).roundToInt(),
+                ((boardWidth + gap) * columns + gap).roundToInt(),
+                ((boardHeight + title + gap) * rows).roundToInt(),
                 Bitmap.Config.ARGB_8888,
             )
         val canvas = Canvas(image)
@@ -88,7 +90,10 @@ class ThemePaintTest {
             }
         themes.forEachIndexed { i, theme ->
             canvas.withSave {
-                translate(gap + i * (boardWidth + gap), title)
+                translate(
+                    gap + (i % columns) * (boardWidth + gap),
+                    title + (i / columns) * (boardHeight + title + gap),
+                )
                 drawText(theme.name, boardWidth / 2f, -26f, text)
                 clipPath(
                     Path().apply {

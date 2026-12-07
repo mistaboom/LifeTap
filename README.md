@@ -53,12 +53,16 @@ Tap any sample to apply it immediately. The picker stays open so you can compare
 
 | Theme | Appearance |
 | --- | --- |
-| Arcade | The default. Cobalt and tangerine lead a saturated six-color set. |
-| Blackout | Pure black seat backgrounds with bright, distinct numbers and visible dividers. Designed to keep most OLED pixels off. |
-| Sorbet | Pastel backgrounds with dark lettering. |
-| Tide | Deep ocean colors with cool highlights. |
-| Ember | Warm reds, honey, and earth tones. |
-| Paper | Light, subtly tinted backgrounds with dark colored ink. |
+| Ice | The default. Glacial blues, teal, and periwinkle with frosty lettering. |
+| Fire | A band of warm shades from deep red through orange to gold. |
+| Grove | Pale leaf greens with moss, fern, and eucalyptus inks. |
+| Dusk | Violet, plum, and rose with soft pink and lilac lettering. |
+| Harbor | A split-complementary palette of petrol blue, rose clay, and sand. |
+| Fresco | A muted triad of clay, sage, and cornflower. |
+| Paper | Warm parchment with subtle changes in tone and distinct writing inks. |
+| Blackout | Pure black seat backgrounds with bright mint, cyan, blue, and lilac numbers. Designed to keep most OLED pixels off. |
+
+When upgrading from 0.11, Arcade and Tide become Ice, Ember becomes Fire, and Sorbet becomes Fresco. Paper and Blackout keep their names and use the revised colors.
 
 ## Build
 
