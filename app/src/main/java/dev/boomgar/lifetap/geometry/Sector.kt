@@ -64,7 +64,8 @@ class Sector internal constructor(val polygon: List<Pt>) {
     private data class Plane(val origin: Pt, val normal: Pt)
 
     /** Clip the polygon against each inward-shifted edge. */
-    private fun inset(offset: Float): List<Pt> {
+    internal fun inset(offset: Float): List<Pt> {
+        if (offset == 0f) return polygon
         var points = polygon
         for ((origin, normal) in edges) {
             if (points.isEmpty()) break

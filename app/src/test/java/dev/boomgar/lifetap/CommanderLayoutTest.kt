@@ -46,7 +46,7 @@ class CommanderLayoutTest {
                             it.action == Action.DAMAGE_TOTAL
                         }
                     assertEquals(id, tally.commander)
-                    assertEquals(tally, linked.hit(tally.at))
+                    assertTrue(linked.hit(tally.at) in seat.controls)
                     assertTrue(linked.readOnly(tally))
                     assertFalse(pill.contains(tally.at))
                     for (sign in seat.controls) {
@@ -65,13 +65,11 @@ class CommanderLayoutTest {
     }
 
     private fun assertWholeSliceTaps(layout: TableLayout, source: Target) {
-        // Sample the space between controls, including the former hub and hidden crowns.
-        val readouts = layout.targets.filter(layout::readOnly)
+        // Include the counter row, former hub and hidden crowns.
         for (x in 14..434 step 30) for (y in 18..978 step 30) {
             val point = Pt(x.toFloat(), y.toFloat())
             val index = layout.board.hit(point)
             val id = layout.game.players[index].id
-            if (readouts.any { it.id == id && it.contains(point) }) continue
             val hit = layout.hit(point)
             if (id == source.id) {
                 assertEquals(source, hit)

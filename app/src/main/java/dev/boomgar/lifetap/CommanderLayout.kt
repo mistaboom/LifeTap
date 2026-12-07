@@ -28,8 +28,7 @@ internal fun SeatLayout.linkTo(
         val clearance = abs(normal.dot(number - a)) - M.edgeMargin / 2f
         scale = min(scale, clearance / (M.scoreHalfWidth + spine * abs(normal.dot(axis))))
     }
-    // Only the counter row stays in place while the pill turns.
-    // Bound its projection toward each visible circle, including the wider pinned counter.
+    // Keep the pill clear of damage totals and the fading counter throughout the turn.
     for (tool in controls) {
         if (tool.action != Action.COUNTERS && tool.action != Action.DAMAGE_TOTAL) continue
         val ray = tool.at - number

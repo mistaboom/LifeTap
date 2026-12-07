@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import dev.boomgar.lifetap.LifeTapTheme.Damage
 import dev.boomgar.lifetap.geometry.Pt
+import dev.boomgar.lifetap.geometry.direction
 import dev.boomgar.lifetap.model.Game
 import kotlin.math.roundToInt
 import org.junit.Assert.*
@@ -31,9 +33,9 @@ class CommanderPaintTest {
 
     private val painter = TablePainter()
 
-    private fun render(table: TableLayout) =
+    private fun render(table: TableLayout, radii: FloatArray? = null) =
         Bitmap.createBitmap(448, 997, Bitmap.Config.ARGB_8888).also {
-            painter.draw(Canvas(it), table, emptyMap())
+            painter.draw(Canvas(it), table, emptyMap(), cornerRadii = radii)
         }
 
     private fun Bitmap.colors(center: Pt, radius: Float): Map<Int, Int> {
@@ -45,6 +47,59 @@ class CommanderPaintTest {
             }
         }
         return samples.groupingBy { it }.eachCount()
+    }
+
+    @Test
+    fun onlyTheReceivingSliceFadesInABridgeWidthOutlineInsideTheScreen() {
+        val game = Game.create(2).start().dismissOpeningRoll()
+        val owner = game.players.first()
+        val source = owner.commanders.single().id
+        val ink = owner.tint.ink
+        val radius = 50f
+        val radii = FloatArray(8) { radius }
+        val before = render(layout(game), radii)
+        val midway = render(layout(game, source, .5f), radii)
+        val active = render(layout(game, source), radii)
+        val inset = Damage.sectionInset
+        val half = Damage.bridgeWidth / 2f
+        // Scan inward from the left edge, well away from either player's tools.
+        val stripe = (0 until 20).filter { active.getPixel(it, 760) == ink }
+        val expected = (inset - half).toInt() until (inset + half).toInt()
+        assertEquals(expected.toList(), stripe)
+        assertNotEquals(ink, active.getPixel(inset.toInt(), 240))
+        fun green(image: Bitmap) = Color.green(image.getPixel(inset.toInt(), 760))
+        assertTrue(green(before) < green(midway))
+        assertTrue(green(midway) < green(active))
+
+        // The offset follows the actual bottom-right arc, including both tangent points.
+        val corner = Pt(active.width - radius, active.height - radius)
+        for (angle in 0..90 step 5) {
+            val point = corner + direction(angle.toFloat()) * (radius - inset)
+            assertEquals(
+                "Missing arc at $angle degrees",
+                ink,
+                active.getPixel(point.x.toInt(), point.y.toInt()),
+            )
+        }
+        listOf(before, midway, active).forEach { it.recycle() }
+    }
+
+    @Test
+    fun outlineRunsParallelToASlantedDividerOnTheReceivingSide() {
+        val game = Game.create(3).start().dismissOpeningRoll()
+        val owner = game.players.first()
+        val table = layout(game, owner.commanders.single().id)
+        val image = render(table)
+        val center = table.board.center
+        val ray = table.board.ends[1] - center
+        val normal = Pt(-ray.y, ray.x) * (1f / ray.length())
+        for (fraction in listOf(.5f, .7f, .9f)) {
+            val divider = center + ray * fraction
+            val point = divider + normal * Damage.sectionInset
+            assertEquals(owner.tint.ink, image.getPixel(point.x.toInt(), point.y.toInt()))
+            assertNotEquals(owner.tint.ink, image.getPixel(divider.x.toInt(), divider.y.toInt()))
+        }
+        image.recycle()
     }
 
     @Test
@@ -111,6 +166,60 @@ class CommanderPaintTest {
         }
         assertTrue("Closing damage mode should restore both crowns", before.sameAs(restored))
         listOf(before, midway, active, restored).forEach { it.recycle() }
+    }
+
+    @Test
+    fun dealerAndPinnedRecipientCountersFadeAwayAndReturn() {
+        val start =
+            Game.create(2)
+                .setCounter(2, "Poison", 3)
+                .update(2) { it.copy(pinned = "Poison") }
+                .start()
+                .dismissOpeningRoll()
+        val source = start.players.first().commanders.single().id
+        val game = start.setDamage(source, 2, 4)
+        val normal = layout(game)
+        val linked = layout(game, source)
+        val before = render(normal)
+        val midway = render(layout(game, source, Damage.fadeToolsBy / 2f))
+        val active = render(linked)
+        val restored = render(normal)
+        assertFalse(linked.targets.any { it.action == Action.COUNTERS })
+        for (seat in normal.seats) {
+            val counter = seat.controls.single { it.action == Action.COUNTERS }
+            // Both the stack icon and the pinned value have bright strokes on a dark pill.
+            // Once hidden, only the gentle background gradient should remain.
+            fun contrast(image: Bitmap): Int {
+                val colors = image.colors(counter.at, counter.radius * .8f).keys
+                return colors.maxOf { Color.green(it) } - colors.minOf { Color.green(it) }
+            }
+            assertTrue(contrast(before) > contrast(midway))
+            assertTrue(contrast(midway) > contrast(active))
+            assertTrue(contrast(active) < 10)
+        }
+        assertTrue(before.sameAs(restored))
+        listOf(before, midway, active, restored).forEach { it.recycle() }
+    }
+
+    @Test
+    fun damageCirclesStayVisibleAndOnlyPositiveTotalsRemainAfterClosing() {
+        val start = Game.create(3).start().dismissOpeningRoll()
+        val owner = start.players.first()
+        val source = owner.commanders.single().id
+        val game = start.setDamage(source, 2, 4)
+        val linked = layout(game, source)
+        val closed = layout(game)
+        for (table in listOf(linked, closed)) {
+            val image = render(table)
+            val circles = table.targets.filter { it.action == Action.DAMAGE_TOTAL }
+            val expected = if (table == linked) setOf(2, 3) else setOf(2)
+            assertEquals(expected, circles.map { it.id }.toSet())
+            for (circle in circles) {
+                val fill = image.colors(circle.at, circle.radius * .8f).maxBy { it.value }.key
+                assertEquals(owner.tint.ink, fill)
+            }
+            image.recycle()
+        }
     }
 
     @Test

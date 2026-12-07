@@ -32,8 +32,8 @@ internal class TablePainter {
         }
     private val bounds = Rect()
     private val path = Path()
-    private val display = Path()
-    private val slices = List(Game.MAX_PLAYERS) { Path() }
+    private val sections = SeatContours()
+    private val damageOutlines = SeatContours(Damage.sectionInset)
     private val dark = Style.dark
     private val ivory = Style.ivory
 
@@ -46,6 +46,7 @@ internal class TablePainter {
     ) {
         val board = layout.board
         val players = layout.game.players
+        val slices = sections.pathsFor(board, if (roll?.winner != null) cornerRadii else null)
         val source = layout.damageSource
         val progress = layout.damageProgress
         val highlight = source?.let {
@@ -59,24 +60,6 @@ internal class TablePainter {
             val path = slices[i]
             val sector = board.sectors[i]
             val tint = p.tint
-            path.rewind()
-            path.moveTo(board.center.x, board.center.y)
-            for (point in sector.polygon) path.lineTo(point.x, point.y)
-            path.close()
-            // Stroke the intersection itself. Clipping a square outline to the physical
-            // display would cut the stroke away entirely along each rounded corner.
-            if (cornerRadii != null && p.id == roll?.winner) {
-                display.rewind()
-                display.addRoundRect(
-                    0f,
-                    0f,
-                    board.width,
-                    board.height,
-                    cornerRadii,
-                    Path.Direction.CW,
-                )
-                path.op(display, Path.Op.INTERSECT)
-            }
             val reach = sector.polygon.maxOf { (it - sector.center).length() }
             fill.color = Color.WHITE
             fill.shader =
@@ -93,17 +76,14 @@ internal class TablePainter {
         }
         if (source != null && highlight != null && roll == null) {
             canvas.dividingLines(layout)
-            for (pill in layout.scorePills) {
+            val outlines = damageOutlines.pathsFor(board, cornerRadii)
+            val pen = stroke(Damage.bridgeWidth, highlight)
+            for ((index, pill) in layout.scorePills.withIndex()) {
                 if (pill == null) continue
+                canvas.drawPath(outlines[index], pen)
                 val edge = pill.edgeToward(source.at)
                 val end = source.at + (edge - source.at) * progress
-                canvas.drawLine(
-                    source.at.x,
-                    source.at.y,
-                    end.x,
-                    end.y,
-                    stroke(Damage.bridgeWidth, highlight),
-                )
+                canvas.drawLine(source.at.x, source.at.y, end.x, end.y, pen)
             }
         }
         layout.seats.forEachIndexed { i, seat ->
@@ -142,11 +122,7 @@ internal class TablePainter {
                 else {
                     val normal = layout.normalSeats[i]
                     val (visible, leaving) =
-                        normal.controls.partition {
-                            it == source ||
-                                it.action == Action.COUNTERS ||
-                                it.action == Action.DAMAGE_TOTAL
-                        }
+                        normal.controls.partition { it == source || it.action == Action.DAMAGE_TOTAL }
                     canvas.fading((1f - progress / Damage.fadeToolsBy).coerceAtLeast(0f)) {
                         val extras =
                             if (receiving)

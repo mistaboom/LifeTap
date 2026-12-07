@@ -3,6 +3,7 @@ package dev.boomgar.lifetap
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Path
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -189,10 +190,6 @@ class TableViewTest {
         assertEquals(30, game.players.last().life)
         assertEquals(mapOf(2 to 10), game.players.first().commanders.single().damage)
 
-        val dealt = game
-        tap(at(Action.COUNTERS, 1))
-        assertNull(panel)
-        assertEquals(dealt, game)
         tap(right)
         assertEquals(31, game.players.last().life)
         assertEquals(mapOf(2 to 9), game.players.first().commanders.single().damage)
@@ -254,10 +251,7 @@ class TableViewTest {
         assertEquals(partner, linked.damageSource?.commander)
         assertTrue(linked.seats.all { it.rotation == owner.rotation.toFloat() })
         assertTrue(linked.targets.none { it.action == Action.HUB })
-        assertEquals(
-            3,
-            linked.targets.count { it.action == Action.COUNTERS && linked.readOnly(it) },
-        )
+        assertTrue(linked.targets.none { it.action == Action.COUNTERS })
         fun control(id: Int, action: Action) =
             linked.seat(id).controls.single { it.action == action }.at
         val down = control(2, Action.DOWN)
@@ -277,18 +271,23 @@ class TableViewTest {
     }
 
     @Test
-    fun damageCirclesAreReadableButNeverChangeLifeOrOpenEditors() {
+    fun readoutsPassTapsToTheWholeSliceOnlyWhileDealingDamage() {
         game = Game.create(2).addCommander(1).start().dismissOpeningRoll()
         val id = game.players.first().commanders.last().id
         val crown = layout().targets.single { it.action == Action.CROWN && it.commander == id }
         tap(crown.at)
         settle()
         val linked = TableLayout(game, 412f, 916f, damageCommander = id, damageProgress = 1f)
-        tap(linked.targets.single { it.action == Action.DOWN }.at)
+        repeat(3) { tap(linked.targets.single { it.action == Action.DOWN }.at) }
+        // The damage badge and the former counter position are both on the correction side.
+        tap(linked.targets.single { it.action == Action.DAMAGE_TOTAL }.at)
+        tap(linked.normalSeats.last().controls.single { it.action == Action.COUNTERS }.at)
+        assertEquals(39, game.players.last().life)
+        assertEquals(mapOf(2 to 1), game.players.first().commanders.last().damage)
+        assertNull(panel)
         val dealt = game
         fun checkReadout(table: TableLayout) {
             val total = table.targets.single { it.action == Action.DAMAGE_TOTAL }
-            assertEquals(total, table.hit(total.at))
             val node =
                 requireNotNull(
                     view.accessibilityNodeProvider.createAccessibilityNodeInfo(
@@ -298,14 +297,14 @@ class TableViewTest {
             assertFalse(node.isClickable)
             assertTrue(node.contentDescription.contains("1 damage from"))
             assertTrue(node.contentDescription.contains("commander 2"))
-            tap(total.at)
-            assertEquals(dealt, game)
-            assertNull(panel)
         }
         checkReadout(linked)
-        tap(crown.at)
+        tap(linked.normalSeats.first().controls.single { it.action == Action.COUNTERS }.at)
         settle()
         checkReadout(layout())
+        tap(at(Action.DAMAGE_TOTAL, 1))
+        assertEquals(dealt, game)
+        assertNull(panel)
         tap(at(Action.COUNTERS, 1))
         assertEquals(Panel.Counters(2), panel)
     }
@@ -590,7 +589,23 @@ class TableViewTest {
             val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(image)
             canvas.scale(2f, 2f)
-            painter.draw(canvas, table, emptyMap(), roll)
+            // Match the Pixel's physical corner mask in the full-size board previews.
+            val radii = if (table.board.width == 448f) FloatArray(8) { 115f / 2.25f } else null
+            if (radii != null) {
+                canvas.clipPath(
+                    Path().apply {
+                        addRoundRect(
+                            0f,
+                            0f,
+                            table.board.width,
+                            table.board.height,
+                            radii,
+                            Path.Direction.CW,
+                        )
+                    }
+                )
+            }
+            painter.draw(canvas, table, emptyMap(), roll, radii)
             assertNotEquals(image.getPixel(50, 100), image.getPixel(w - 74, h - 142))
             File(dir, "$name.png").outputStream().use {
                 image.compress(Bitmap.CompressFormat.PNG, 100, it)

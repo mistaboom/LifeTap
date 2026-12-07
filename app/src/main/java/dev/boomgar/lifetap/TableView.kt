@@ -128,7 +128,8 @@ internal class TableView(
                 scene(),
                 deltas,
                 motion.roll,
-                if (motion.roll?.winner != null) screenCorners() else null,
+                if (motion.roll?.winner != null || damage.commander != null) screenCorners()
+                else null,
             )
         }
     }

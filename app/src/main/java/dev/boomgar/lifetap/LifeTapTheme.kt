@@ -120,6 +120,7 @@ internal object LifeTapTheme {
 
     object Damage {
         const val bridgeWidth = 4f
+        const val sectionInset = 4f + bridgeWidth / 2f
         const val fadeToolsBy = .35f
         const val switchInkAt = .4f
         const val outline = 2f

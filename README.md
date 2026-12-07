@@ -16,11 +16,11 @@ An offline Android life counter for two to six people sharing a phone. Each play
 
 Tap above your total to gain one life or below it to lose one. Directions follow your number’s orientation. Hold to change life by ten repeatedly. Starting life does not cap life gains. Zero and negative totals stay editable.
 
-Tap your crown to deal commander damage. The center button shrinks away. The other crowns fade away as a straight line extends from your selected crown to the edge of each receiving life pill. The lines and linked life pills share your highlight color. Life totals and damage numbers turn toward you, and the tap directions follow them.
+Tap your crown to deal commander damage. The center button shrinks away. The other crowns, counter buttons and regular counters fade out together. A line connects your crown to each receiving life pill, and a matching outline follows the inside of each receiving slice. Life totals and damage numbers turn toward you.
 
-- Tap anywhere on the **−** side of a receiving player's slice to deal one commander damage and subtract one life. Tap the **+** side to restore life and remove damage, down to zero damage. The split runs through the rotated life total, just like normal play. Hold either side for tens. Counters and damage circles remain read-only.
-- Tap your crown or your own slice to finish. Android Back also works. Everyone’s original orientation returns.
-- Damage totals sit beside the receiving player’s counters. Each circle matches the crown that dealt the damage. Positive totals stay visible during play. While a crown is selected, its circle also shows zero. Tapping a circle leaves life unchanged.
+- In an **outlined slice**, tap the **−** side to deal one commander damage and subtract one life. Tap the **+** side to restore life and remove damage, down to zero damage. The split runs through the rotated life total. Hold either side for tens. The whole slice responds, including the damage circles.
+- Tap anywhere in **your unoutlined slice** to finish. Android Back also works. Everyone’s original orientation returns.
+- Each damage circle matches the crown that dealt the damage. While a crown is selected, its circle also shows zero. When you finish, regular counters return and only positive damage totals stay visible beside them. Tapping a damage circle during normal play leaves life unchanged.
 - The second partner uses inverted colors on both its crown and its damage circles.
 - Hold a crown during normal play to open its existing tax, cast and damage correction controls.
 

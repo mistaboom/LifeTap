@@ -321,15 +321,17 @@ internal class TableLayout(
             normalSeats.mapIndexed { i, seat ->
                 seat.linkTo(damageSource, board.sectors[i].polygon, damageProgress)
             }
-    private val readouts = normalSeats.map { seat ->
-        seat.controls.filter { it.action == Action.DAMAGE_TOTAL || it.action == Action.COUNTERS }
-    }
     val scorePills = seats.map {
         if (!game.playing || damageSource != null) it.scorePill() else null
     }
     val targets =
-        if (damageSource != null) seats.flatMap { it.controls } + readouts.flatten()
-        else if (this.menuProgress == 1f || setupConfirmation) menuButtons + outerButtons + hub
+        if (damageSource != null) {
+            // Screen readers can still read damage totals. Direct taps pass through to the slice.
+            seats.flatMap { it.controls } +
+                normalSeats.flatMap { seat ->
+                    seat.controls.filter { it.action == Action.DAMAGE_TOTAL }
+                }
+        } else if (this.menuProgress == 1f || setupConfirmation) menuButtons + outerButtons + hub
         else seats.flatMap { it.controls } + dividers + hub
 
     fun atCommanderLimit(t: Target) =
@@ -338,7 +340,6 @@ internal class TableLayout(
 
     fun readOnly(t: Target) =
         t.action == Action.DAMAGE_TOTAL ||
-            (damageSource != null && t.action == Action.COUNTERS) ||
             (t.action == Action.COMMANDERS && atCommanderLimit(t))
 
     fun interactive(t: Target) = !readOnly(t) && !atCommanderLimit(t)
@@ -366,12 +367,6 @@ internal class TableLayout(
     fun hit(point: Pt): Target {
         if (damageSource != null) {
             val index = board.hit(point)
-            readouts[index]
-                .filter { it.contains(point) }
-                .minByOrNull { (point - it.at).length() }
-                ?.let {
-                    return it
-                }
             if (game.players[index].id == damageSource.id) return damageSource
             return seats[index].lifeTarget(point)
         }
