@@ -135,7 +135,6 @@ internal class TablePainter {
                         seat.size,
                         Type.scoreWidth * scale,
                         scoreInk,
-                        markOrientation = layout.game.playing,
                     )
                 }
                 val delta = deltas[p.id] ?: 0
@@ -558,6 +557,7 @@ internal class TablePainter {
             if (rolled) Type.dieResult else Type.die,
             2 * w - 8f,
             if (rolled) dark else ivory,
+            markOrientation = rolled,
         )
     }
 
@@ -666,7 +666,6 @@ internal class TablePainter {
                 TableMetrics.scoreSize,
                 Type.scoreWidth,
                 color,
-                markOrientation = false,
             )
             if (first) {
                 val w = Roll.badgeHalfWidth
@@ -744,7 +743,7 @@ internal class TablePainter {
         size: Float,
         limit: Float,
         color: Int,
-        markOrientation: Boolean = true,
+        markOrientation: Boolean = false,
     ) {
         type.color = color
         type.textSize = size

@@ -4,13 +4,13 @@ An offline Android life counter for two to six people sharing a phone. Each play
 
 ## Set up a table
 
-- Use **+** and **−** on any life total to step through **20, 25, 30, 40, and 60** for the whole table. These buttons stay visible throughout setup. Starting-life presets have no underline.
+- Use **+** and **−** on any life total to step through **20, 25, 30, 40, and 60** for the whole table. These buttons stay visible throughout setup.
 - Tap the rotation arrow for a 45° turn. Drag the arrow around the number for 15° steps.
 - Drag a dividing line or its buttons to resize the slices. The line snaps into place. With two seats, the whole dividing line rotates together.
 - Every divider has the same **+** and **−** actions. Adding a player appends the next seat and theme color. Removing a player drops the last seat and color. The dividers rebalance and the remaining seats keep their manually chosen orientations.
 - Each number follows the center of its slice. The crown sits toward the hub and the counters toward the outer edge, along the line through the middle of the slice. They shift when needed to clear other controls, rounded corners, or the camera.
 - Use the buttons beside a crown to add or remove commanders. Each seat can have up to two commanders under [rule 702.124g](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf#page=178). At two, **+** dims and **−** removes the second commander. Tapping the last crown or its minus opens a confirmation ring. The green check removes all commanders, damage and tax for the table. The red × cancels.
-- Tap **Start** to lock the layout and roll for first player. Each seat gets a different d20 value, facing that player without an underline. The highest roll gets a **FIRST** badge and an outline that follows the screen corners. Tap during the animation to reveal the result early. The result stays visible, even after reopening the app, until someone taps to dismiss it. That tap leaves life totals unchanged.
+- Tap **Start** to lock the layout and roll for first player. Each seat gets a different d20 value, facing that player. The highest roll gets a **FIRST** badge and an outline that follows the screen corners. Tap during the animation to reveal the result early. The result stays visible, even after reopening the app, until someone taps to dismiss it. That tap leaves life totals unchanged.
 
 ## Play
 
@@ -28,7 +28,7 @@ During normal play, tap the stacked layers to add, pin, or adjust counters. The 
 
 Tap the center button to expand the radial menu. Totals and controls move aside as each ring opens. The selected icon stays bright and the other actions dim. The center **×** and Android Back close one ring at a time. Tap outside to close both.
 
-- **Dice** offers d2, d4, d6, d8, d10, d12, d20 and d100. Tap a die to replace its label with the result. Tap again to reroll. Only the last die shows a result. Rolling another die restores the previous label. Closing the ring clears the result. An underline marks the bottom of numbers that can be misread upside down.
+- **Dice** offers d2, d4, d6, d8, d10, d12, d20 and d100. Tap a die to replace its label with the result. Tap again to reroll. Only the last die shows a result. Rolling another die restores the previous label. Closing the ring clears the result. Only the central dice ring underlines results that can be misread upside down. All player-facing numbers stay unmarked.
 - **Restart** resets life, counters, commander damage and tax, then rolls for first player again.
 - **Pencil** discards game progress and returns to the configured layout, starting life, partners and starting counters. Start rolls again, even with the same seats. Older saves lack the original counter configuration, so editing those games keeps their current counter types at zero.
 - **Menu** is reserved for future settings.

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Path
+import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.Game
 import java.io.File
 import kotlin.math.cos
@@ -71,43 +72,82 @@ class RoundedOutlineTest {
         }
     }
 
-    // The bottom seat is upright. An underline adds a separate horizontal band of ink.
-    private fun bands(layout: TableLayout, roll: RollFrame?, ink: Int): Int {
-        val seat = layout.seats.last()
-        val image = Bitmap.createBitmap(448, 997, Bitmap.Config.ARGB_8888)
-        painter.draw(Canvas(image), layout, emptyMap(), roll)
-        val x = seat.number.x.roundToInt()
-        val y = seat.number.y.roundToInt()
-        // Stop above the FIRST badge, which begins at 0.51 times the text size.
-        val half = (seat.size * .49f).roundToInt()
+    // Magnify one upright label so even a small underline forms a separate band of ink.
+    // Crop to just under one em to exclude neighboring controls and the FIRST badge.
+    private fun bands(
+        layout: TableLayout,
+        roll: RollFrame?,
+        ink: Int,
+        center: Pt = layout.seats.last().number,
+        size: Float = layout.seats.last().size,
+    ): Int {
+        val image = Bitmap.createBitmap(124, 124, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        canvas.translate(62f, 62f)
+        canvas.scale(128f / size, 128f / size)
+        canvas.translate(-center.x, -center.y)
+        painter.draw(canvas, layout, emptyMap(), roll)
         val rows =
-            (y - half..y + half).map { row ->
-                (x - half..x + half).any { col -> image.getPixel(col, row) == ink }
+            (0 until image.height).map { row ->
+                (0 until image.width).any { col -> image.getPixel(col, row) == ink }
             }
         image.recycle()
         return rows.zipWithNext().count { (a, b) -> !a && b }
     }
 
     @Test
-    fun setupLeavesTwentyFiveUnmarkedAndPlayRestoresItsUnderline() {
+    fun twentyFiveStaysUnmarkedFromSetupThroughPlay() {
         val setup = Game.create(2, startingLife = 25)
         val ink = setup.players.last().tint.ink
         assertEquals(1, bands(TableLayout(setup, 448f, 997f), null, ink))
         assertEquals(
-            2,
+            1,
             bands(TableLayout(setup.start().dismissOpeningRoll(), 448f, 997f), null, ink),
         )
     }
 
     @Test
-    fun sixHasASeparateUnderlineOnlyDuringOrdinaryPlay() {
+    fun sixStaysUnmarkedForLifeAndOpeningRolls() {
         val playing = Game.create(2, startingLife = 6).copy(playing = true)
         val layout = TableLayout(playing, 448f, 997f)
         val ink = playing.players.last().tint.ink
         val values = mapOf(1 to 3, 2 to 6)
-        assertEquals(2, bands(layout, null, ink))
+        assertEquals(1, bands(layout, null, ink))
         assertEquals(1, bands(layout, RollFrame(values, null), ink))
         assertEquals(1, bands(layout, RollFrame(values, 2), LifeTapTheme.Board.ivory))
+    }
+
+    @Test
+    fun commanderDamageIsUnmarked() {
+        val playing = Game.create(2).copy(playing = true)
+        val source = playing.players.first().commanders.single().id
+        val layout = TableLayout(playing.setDamage(source, 2, 6), 448f, 997f)
+        val damage = layout.seats.last().controls.single { it.action == Action.DAMAGE_TOTAL }
+        assertEquals(
+            1,
+            bands(layout, null, LifeTapTheme.Board.dark, damage.at, LifeTapTheme.Text.damage),
+        )
+    }
+
+    @Test
+    fun diceRingUnderlinesSixButLeavesFourUnmarked() {
+        fun resultBands(value: Int): Int {
+            // The d10 is upright at the bottom of the ring.
+            val layout =
+                TableLayout(
+                    game,
+                    448f,
+                    997f,
+                    menuProgress = 1f,
+                    outer = Action.DICE,
+                    outerProgress = 1f,
+                    dieResult = DieResult(10, value),
+                )
+            val die = layout.outerButtons.single { it.sides == 10 }
+            return bands(layout, null, LifeTapTheme.Board.dark, die.at, LifeTapTheme.Text.dieResult)
+        }
+        assertEquals(2, resultBands(6))
+        assertEquals(1, resultBands(4))
     }
 
     @Test
