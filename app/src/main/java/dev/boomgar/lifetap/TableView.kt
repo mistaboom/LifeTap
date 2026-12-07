@@ -3,6 +3,7 @@ package dev.boomgar.lifetap
 import android.content.Context
 import android.graphics.Canvas
 import android.view.*
+import androidx.core.graphics.withScale
 import androidx.core.view.ViewCompat
 import dev.boomgar.lifetap.geometry.*
 import dev.boomgar.lifetap.model.*
@@ -65,10 +66,9 @@ internal class TableView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val save = canvas.save()
-        canvas.scale(density, density)
-        painter.draw(canvas, scene(), ghost, crown, deltas)
-        canvas.restoreToCount(save)
+        canvas.withScale(density, density) {
+            painter.draw(canvas, scene(), ghost, crown, deltas)
+        }
     }
 
     private fun tick() {
@@ -186,10 +186,10 @@ internal class TableView(
             Action.MORE,
             Action.LESS ->
                 if (!game.playing) {
-                    val p = initial.game.players.first { it.id == t.id }
-                    val delta = (point - press.start).rotate(-p.rotation.toFloat())
+                    val seat = initial.seats[initial.game.players.indexOfFirst { it.id == t.id }]
+                    val delta = (point - press.start).rotate(-seat.rotation)
                     val number = t.action == Action.NUMBER
-                    val old = if (number) p.number else p.tools
+                    val old = if (number) seat.numberShift else seat.toolsShift
                     val next = Shift(old.x + delta.x, old.y + delta.y)
                     change(
                         game.update(t.id) {

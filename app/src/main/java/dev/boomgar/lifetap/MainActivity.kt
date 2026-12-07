@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -24,7 +25,7 @@ class MainActivity : ComponentActivity() {
     private fun change(next: Game) {
         if (next == game) return
         game = next
-        prefs.edit().putString("game", next.encode()).apply()
+        prefs.edit { putString("game", next.encode()) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,7 +37,7 @@ class MainActivity : ComponentActivity() {
             runCatching { Game.decode(saved) }
                 .onSuccess { game = it }
                 .onFailure {
-                    prefs.edit().putString("unreadable", saved).apply()
+                    prefs.edit { putString("unreadable", saved) }
                     android.util.Log.w("LifeTap", "Could not restore table", it)
                 }
         }

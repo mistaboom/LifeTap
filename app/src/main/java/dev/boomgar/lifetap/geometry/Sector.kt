@@ -37,16 +37,24 @@ class Sector internal constructor(val polygon: List<Pt>) {
      * to both. Prefer positions close to the centroid on long seats. A zero-sized box means the
      * requested clearances leave no usable space.
      */
-    fun fit(rotation: Float, aspect: Float = 1f, margin: Float = 0f, hubRadius: Float = 0f): Box {
+    fun fit(
+        rotation: Float,
+        aspect: Float = 1f,
+        margin: Float = 0f,
+        hubRadius: Float = 0f,
+        topInset: Float = 0f,
+    ): Box {
         require(aspect > 0f && aspect.isFinite() && margin >= 0 && hubRadius >= 0)
         val u = direction(rotation)
         val v = Pt(-u.y, u.x)
         val clearance = hubRadius + margin
         // For a trial half-height, shift each edge by the rectangle's projection.
         // The polygon that remains is the set of possible rectangle centers.
-        fun positions(h: Float) = inset { n ->
-            margin + h * (aspect * abs(u.dot(n)) + abs(v.dot(n)))
-        }
+        fun offset(n: Pt, h: Float) =
+            margin +
+                h * (aspect * abs(u.dot(n)) + abs(v.dot(n))) +
+                (if (n.y > .99999f) topInset else 0f)
+        fun positions(h: Float) = inset { n -> offset(n, h) }
         fun clear(p: Pt, h: Float): Boolean {
             val d = p - hub
             return hypot(max(0f, abs(d.dot(u)) - h * aspect), max(0f, abs(d.dot(v)) - h)) >=
@@ -74,7 +82,7 @@ class Sector internal constructor(val polygon: List<Pt>) {
         val nearest =
             if (
                 edges.all { (a, n) ->
-                    (center - a).dot(n) >= margin + low * (aspect * abs(u.dot(n)) + abs(v.dot(n)))
+                    (center - a).dot(n) >= offset(n, low)
                 }
             )
                 center

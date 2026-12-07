@@ -1,6 +1,8 @@
 package dev.boomgar.lifetap
 
 import android.graphics.*
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withSave
 import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.Player
 import kotlin.math.abs
@@ -72,34 +74,33 @@ internal class TablePainter {
                 )
             canvas.drawPath(path, fill)
             fill.shader = null
-            canvas.save()
-            canvas.clipPath(path)
-            if (i == highlighted) {
-                canvas.drawColor(0x29ffffff)
-                canvas.drawPath(path, stroke(8f, tint.ink))
-            }
-            val value = if (commander == null) p.life else commander.damage[p.id] ?: 0
-            canvas.at(seat.number, seat.rotation) {
-                label(
-                    value.toString().replace('-', '−'),
-                    0f,
-                    0f,
-                    seat.size,
-                    seat.size * 1.32f,
-                    tint.ink,
-                )
-            }
-            if (commander != null) {
-                canvas.at(seat.number, seat.rotation, seat.size / 104f) {
-                    translate(0f, -65f)
-                    crown(tint.ink)
-                    translate(0f, 130f)
-                    label("of 21", 0f, 0f, 17f, 90f, tint.ink)
+            canvas.withClip(path) {
+                if (i == highlighted) {
+                    canvas.drawColor(0x29ffffff)
+                    canvas.drawPath(path, stroke(8f, tint.ink))
                 }
-            } else {
-                canvas.controls(seat, p, layout.game.playing, deltas[p.id] ?: 0)
+                val value = if (commander == null) p.life else commander.damage[p.id] ?: 0
+                canvas.at(seat.number, seat.rotation) {
+                    label(
+                        value.toString().replace('-', '−'),
+                        0f,
+                        0f,
+                        seat.size,
+                        seat.size * 1.32f,
+                        tint.ink,
+                    )
+                }
+                if (commander != null) {
+                    canvas.at(seat.number, seat.rotation, seat.size / 104f) {
+                        translate(0f, -65f)
+                        crown(tint.ink)
+                        translate(0f, 130f)
+                        label("of 21", 0f, 0f, 17f, 90f, tint.ink)
+                    }
+                } else {
+                    canvas.controls(seat, p, layout.game.playing, deltas[p.id] ?: 0)
+                }
             }
-            canvas.restore()
         }
         board.ends.forEachIndexed { index, end ->
             canvas.drawLine(board.center.x, board.center.y, end.x, end.y, stroke(2.5f, dark))
@@ -365,11 +366,11 @@ internal class TablePainter {
         scale: Float = 1f,
         draw: Canvas.() -> Unit,
     ) {
-        save()
-        translate(p.x, p.y)
-        rotate(angle)
-        scale(scale, scale)
-        draw()
-        restore()
+        withSave {
+            translate(p.x, p.y)
+            rotate(angle)
+            scale(scale, scale)
+            draw()
+        }
     }
 }

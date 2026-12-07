@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.boomgar.lifetap.model.*
 
 private val counterTypes =
@@ -43,9 +44,13 @@ fun TableDialog(panel: Panel, game: Game, change: (Game) -> Unit, show: (Panel?)
         return if (p.commanders.size == 1) "Commander" else "Commander $number"
     }
 
-    Dialog(onDismissRequest = { show(null) }) {
+    // One responsive width keeps editable fields stable across dialog measurement passes.
+    Dialog(
+        onDismissRequest = { show(null) },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(0.90f),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {

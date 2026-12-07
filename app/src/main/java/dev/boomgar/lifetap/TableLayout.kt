@@ -40,6 +40,8 @@ internal data class SeatLayout(
     val size: Float,
     val rotation: Float,
     val controls: List<Target>,
+    val numberShift: Pt,
+    val toolsShift: Pt,
 )
 
 /** All distances are dp. Drawing, accessibility and pointer dispatch share these targets. */
@@ -74,6 +76,10 @@ internal class TableLayout(
     private fun place(index: Int, p: Player): SeatLayout {
         val sector = board.sectors[index]
         val angle = p.rotation.toFloat()
+        // Keep the top-center camera clear without shrinking the two side seats.
+        val topInset =
+            if (listOf(-22f, 22f).all { board.hit(Pt(board.center.x + it, 1f)) == index }) 38f
+            else 0f
         val options =
             listOf(
                 Pattern(326f, 176f, true, true),
@@ -82,7 +88,7 @@ internal class TableLayout(
             )
         val (pattern, box) =
             options
-                .map { it to sector.fit(angle, it.w / it.h, 10f, 42f) }
+                .map { it to sector.fit(angle, it.w / it.h, 10f, 42f, topInset) }
                 .maxBy { (shape, area) -> area.width / shape.w }
         val s = (box.width / pattern.w).coerceIn(.35f, 1.65f)
         val unit = min(s, 1.14f)
@@ -113,7 +119,7 @@ internal class TableLayout(
                     corners.all {
                         val a = q + it
                         a.x in 5f..(board.width - 5f) &&
-                            a.y in 5f..(board.height - 5f) &&
+                            a.y in (5f + topInset)..(board.height - 5f) &&
                             board.hit(a) == index
                     }
             }
@@ -126,10 +132,20 @@ internal class TableLayout(
             }
             return base + delta * low
         }
+        // Face opposing seats symmetrically. Use spare room along the long edge
+        // to bring the total toward the middle and keep tools near the rim.
+        val axis = direction(angle)
+        val side =
+            if (abs(axis.y) > .5f && axis.y * (sector.center.y - board.center.y) < 0) -1f else 1f
+        val slide =
+            if (pattern.wide) {
+                val desired = (sector.center - project(-66f * s * side, 0f)).dot(axis)
+                shifted(box.center, Shift(desired, 0f), 160f * s, 84f * s) { true } - box.center
+            } else Pt(0f, 0f)
         val origin =
-            if (pattern.wide) project(-66f * s, 0f)
+            if (pattern.wide) project(-66f * s * side, 0f) + slide
             else project(0f, if (pattern.split) -59f * s else -35f * s)
-        val base = if (pattern.wide) project(90f * s, 0f) else project(0f, 94f * s)
+        val base = if (pattern.wide) project(90f * s * side, 0f) + slide else project(0f, 94f * s)
         val toolWidth = (if (pattern.split) 66f else 102f) * unit
         val toolHeight = if (pattern.split) 44f * unit else r
         fun separate(number: Pt, tools: Pt): Boolean {
@@ -181,7 +197,14 @@ internal class TableLayout(
             row(top, -24f)
             row(listOf(counters), 24f)
         } else row(top + counters, 0f)
-        return SeatLayout(number, 104f * s, angle, controls)
+        return SeatLayout(
+            number,
+            104f * s,
+            angle,
+            controls,
+            (number - origin).rotate(-angle),
+            (tools - base).rotate(-angle),
+        )
     }
 
     private fun divider(i: Int): List<Target> {

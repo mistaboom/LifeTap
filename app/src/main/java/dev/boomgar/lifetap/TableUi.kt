@@ -1,12 +1,12 @@
 package dev.boomgar.lifetap
 
-import android.graphics.Color
+import androidx.core.graphics.toColorInt
 import dev.boomgar.lifetap.model.*
 
 data class Tint(val label: String, val light: Int, val dark: Int, val ink: Int)
 
 private fun tint(label: String, a: String, b: String, c: String) =
-    Tint(label, Color.parseColor("#" + a), Color.parseColor("#" + b), Color.parseColor("#" + c))
+    Tint(label, ("#" + a).toColorInt(), ("#" + b).toColorInt(), ("#" + c).toColorInt())
 
 val palette =
     listOf(

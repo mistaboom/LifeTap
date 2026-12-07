@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:label="LifeTap" android:icon="@mipmap/ic_launcher"
-        android:allowBackup="false" android:theme="@style/AppTheme">
+        android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules"
+        android:theme="@style/AppTheme">
+        <!-- Keep the physical table fixed when someone picks up the phone. Seats rotate independently. -->
         <activity android:name=".MainActivity" android:exported="true"
             android:screenOrientation="portrait">
             <intent-filter>
