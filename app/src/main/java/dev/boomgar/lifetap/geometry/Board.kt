@@ -36,6 +36,16 @@ private fun signed(value: Float) = wrap(value + 180f) - 180f
  * instead of pixels so resizing the board preserves a layout.
  */
 class Board(val width: Float, val height: Float, val angles: List<Float>) {
+    /** Resolve automatic dividers at measurement time. A saved custom layout keeps its angles. */
+    constructor(
+        width: Float,
+        height: Float,
+        count: Int,
+        angles: List<Float> = emptyList(),
+    ) : this(width, height, angles.ifEmpty { defaults(count, width, height) }) {
+        require(this.angles.size == count)
+    }
+
     init {
         require(width > 0 && height > 0)
         require(angles.size in 2..6 && angles.all { it.isFinite() })
@@ -146,15 +156,5 @@ class Board(val width: Float, val height: Float, val angles: List<Float>) {
                 else -> error("Supported table sizes are 2 through 6")
             }
         }
-
-        fun defaultRotation(count: Int, index: Int): Float =
-            when (count) {
-                2 -> listOf(180f, 0f)
-                3 -> listOf(180f, 270f, 90f)
-                4 -> listOf(90f, 270f, 270f, 90f)
-                5 -> listOf(180f, 270f, 270f, 90f, 90f)
-                6 -> listOf(180f, 270f, 270f, 0f, 90f, 90f)
-                else -> error("Supported table sizes are 2 through 6")
-            }[index]
     }
 }

@@ -11,21 +11,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import dev.boomgar.lifetap.model.Game
 
 class MainActivity : ComponentActivity() {
-    private val prefs by lazy { getSharedPreferences("table", MODE_PRIVATE) }
+    private val store by lazy { GameStore(getSharedPreferences("table", MODE_PRIVATE)) }
     private var game by mutableStateOf(Game.create())
     private var panel by mutableStateOf<Panel?>(null)
 
     private fun change(next: Game) {
         if (next == game) return
         game = next
-        prefs.edit { putString("game", next.encode()) }
+        store.save(next)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,14 +32,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         immersive()
-        prefs.getString("game", null)?.let { saved ->
-            runCatching { Game.decode(saved) }
-                .onSuccess { game = it }
-                .onFailure {
-                    prefs.edit { putString("unreadable", saved) }
-                    android.util.Log.w("LifeTap", "Could not restore table", it)
-                }
-        }
+        game = store.load() ?: Game.create()
         setContent {
             MaterialTheme(
                 colorScheme =

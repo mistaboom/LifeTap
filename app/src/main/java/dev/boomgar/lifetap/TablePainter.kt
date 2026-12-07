@@ -4,7 +4,7 @@ import android.graphics.*
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withSave
 import dev.boomgar.lifetap.geometry.Pt
-import dev.boomgar.lifetap.model.Player
+import dev.boomgar.lifetap.model.*
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -42,15 +42,7 @@ internal class TablePainter {
         }
         val commander = owner?.commanders?.find { it.id == commanderId }
         val highlighted =
-            if (
-                drag != null &&
-                    commander != null &&
-                    drag.x in 0f..board.width &&
-                    drag.y in 0f..board.height &&
-                    (drag - board.center).length() > layout.hub.radius
-            )
-                board.hit(drag)
-            else -1
+            if (drag != null && commander != null) layout.dropRecipient(drag) else null
 
         canvas.drawColor(dark)
         layout.seats.forEachIndexed { i, seat ->
@@ -75,7 +67,7 @@ internal class TablePainter {
             canvas.drawPath(path, fill)
             fill.shader = null
             canvas.withClip(path) {
-                if (i == highlighted) {
+                if (p.id == highlighted) {
                     canvas.drawColor(0x29ffffff)
                     canvas.drawPath(path, stroke(8f, tint.ink))
                 }
@@ -105,7 +97,7 @@ internal class TablePainter {
         board.ends.forEachIndexed { index, end ->
             canvas.drawLine(board.center.x, board.center.y, end.x, end.y, stroke(2.5f, dark))
             if (!layout.game.playing) {
-                canvas.divider(board.center, end, layout.dividers.filter { it.extra == index })
+                canvas.divider(board.center, end, layout.dividers.filter { it.ray == index })
             }
         }
         canvas.hub(layout.hub, layout.game.playing)
@@ -177,8 +169,9 @@ internal class TablePainter {
         }
         drawRoundRect(-34f, -20f, 34f, 20f, 20f, 20f, solid(0x20ffffff))
         at(Pt(-16f, 0f)) {
-            when (key) {
-                "Poison" -> {
+            val definition = CounterCatalog.resolve(key)
+            when (definition.symbol) {
+                CounterSymbol.POISON -> {
                     poly(ink, 1.8f, -4.5f, -10f, 4.5f, -10f)
                     poly(
                         ink,
@@ -202,7 +195,7 @@ internal class TablePainter {
                     )
                     drawLine(-5f, 1f, 5f, 1f, stroke(1.8f, ink))
                 }
-                "Energy" ->
+                CounterSymbol.ENERGY ->
                     poly(
                         ink,
                         2f,
@@ -221,15 +214,14 @@ internal class TablePainter {
                         2f,
                         -11f,
                     )
-                "Radiation" -> {
+                CounterSymbol.RADIATION -> {
                     drawCircle(0f, 0f, 2.3f, solid(ink))
                     val ring = stroke(5.2f, ink)
                     ring.strokeCap = Paint.Cap.BUTT
                     repeat(3) { drawArc(-7f, -7f, 7f, 7f, 60f + it * 120, 60f, false, ring) }
                     ring.strokeCap = Paint.Cap.ROUND
                 }
-                "Experience" -> label("XP", 0f, 0f, 15f, 23f, ink)
-                else -> label(key.take(2), 0f, 0f, 15f, 23f, ink)
+                CounterSymbol.TEXT -> label(definition.abbreviation, 0f, 0f, 15f, 23f, ink)
             }
         }
         label(player.counters.getValue(key).toString(), 12f, 0f, 20f, 32f, ink)

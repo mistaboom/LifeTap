@@ -105,7 +105,7 @@ class TableViewTest {
         val rotate = at(Action.ROTATE)
         drag(rotate, pivot + (rotate - pivot).rotate(32f))
         assertEquals(210, game.players.first().rotation)
-        val ray = layout().dividers.first { it.extra == 0 }
+        val ray = layout().dividers.first { it.ray == 0 }
         drag(ray.at, Pt(206f, 50f))
         assertEquals(listOf(270f, 90f), game.angles)
         assertEquals(2, game.players.size)

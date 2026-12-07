@@ -22,7 +22,10 @@ internal class TableAccessibility(
         val hit = layout.hit(Pt(x / density, y / density))
         return layout.targets
             .indexOfFirst {
-                it.action == hit.action && it.id == hit.id && it.extra == hit.extra
+                it.action == hit.action &&
+                    it.id == hit.id &&
+                    it.ray == hit.ray &&
+                    it.commander == hit.commander
             }
             .takeIf { it >= 0 } ?: INVALID_ID
     }
@@ -46,8 +49,8 @@ internal class TableAccessibility(
             prefix +
                 when (t.action) {
                     Action.HUB -> if (game.playing) "Table menu" else "Start game"
-                    Action.ADD -> "Insert player at divider " + (t.extra + 1)
-                    Action.REMOVE -> "Remove player at divider " + (t.extra + 1)
+                    Action.ADD -> "Insert player at divider " + (t.ray + 1)
+                    Action.REMOVE -> "Remove player at divider " + (t.ray + 1)
                     Action.DIVIDER -> "Divider"
                     Action.NUMBER -> "Edit starting life and color"
                     Action.ROTATE -> "Rotate 45 degrees"
@@ -67,10 +70,14 @@ internal class TableAccessibility(
             node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
         }
         fun px(dp: Float) = (dp * density).roundToInt()
-        val r = t.radius.coerceAtLeast(20f)
         setBoundsInScreenFromBoundsInParent(
             node,
-            Rect(px(t.at.x - r), px(t.at.y - r), px(t.at.x + r), px(t.at.y + r)),
+            Rect(
+                px(t.at.x - t.halfWidth),
+                px(t.at.y - t.halfHeight),
+                px(t.at.x + t.halfWidth),
+                px(t.at.y + t.halfHeight),
+            ),
         )
     }
 

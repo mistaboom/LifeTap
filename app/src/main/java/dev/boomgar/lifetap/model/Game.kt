@@ -1,6 +1,5 @@
 package dev.boomgar.lifetap.model
 
-import dev.boomgar.lifetap.geometry.Board
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -29,7 +28,11 @@ data class Player(
     val commanders: List<Commander> = emptyList(),
     val counters: Map<String, Int> = emptyMap(),
     val pinned: String? = null,
+    val rotationFixed: Boolean = false,
 ) {
+    /** An explicit choice survives a seat change even when it equals the old default. */
+    fun withRotation(degrees: Int) = copy(rotation = degrees.mod(360), rotationFixed = true)
+
     val visibleCounter: String?
         get() = pinned?.takeIf { it in counters } ?: counters.keys.firstOrNull()
 }
@@ -37,6 +40,7 @@ data class Player(
 @Serializable
 data class Game(
     val players: List<Player>,
+    /** Empty means the dividers adapt to the measured screen. A drag stores explicit angles. */
     val angles: List<Float>,
     val playing: Boolean = false,
     val startingLife: Int = 40,
@@ -107,15 +111,17 @@ data class Game(
 
     private fun arrange(seats: List<Player>, rays: List<Float>): Game {
         require(rays.isEmpty() || rays.size == seats.size)
+        val oldFacing = defaultRotations(players.size)
+        val newFacing = defaultRotations(seats.size)
         return copy(
-            angles = rays.ifEmpty { defaultAngles(seats.size) },
+            angles = rays,
             players =
                 seats.mapIndexed { i, p ->
-                    p.copy(
-                        rotation = Board.defaultRotation(seats.size, i).toInt(),
-                        number = Shift(),
-                        tools = Shift(),
-                    )
+                    // Older saves lack rotationFixed. A nondefault angle was a manual edit.
+                    val oldIndex = players.indexOfFirst { it.id == p.id }
+                    val manual =
+                        p.rotationFixed || (oldIndex >= 0 && p.rotation != oldFacing[oldIndex])
+                    if (manual) p.copy(rotationFixed = true) else p.copy(rotation = newFacing[i])
                 },
         )
     }
@@ -196,9 +202,6 @@ data class Game(
             encodeDefaults = true
         }
 
-        // Used before the display is measured. An actual screen can supply its own rays.
-        private fun defaultAngles(count: Int) = Board.defaults(count, 400f, 890f)
-
         fun create(
             count: Int = 4,
             angles: List<Float> = emptyList(),
@@ -206,30 +209,45 @@ data class Game(
             commanders: Boolean = true,
         ): Game {
             require(count in MIN_PLAYERS..MAX_PLAYERS)
+            require(angles.isEmpty() || angles.size == count)
+            val facing = defaultRotations(count)
             val seats =
                 List(count) { i ->
                     Player(
                         id = i + 1,
                         color = i,
                         life = startingLife,
+                        rotation = facing[i],
                         commanders =
                             if (commanders) listOf(Commander(count + i + 1)) else emptyList(),
                     )
                 }
-            return Game(seats, angles, startingLife = startingLife).arrange(seats, angles)
+            return Game(seats, angles, startingLife = startingLife)
         }
 
         fun decode(text: String): Game =
             json.decodeFromString<Game>(text).also { game ->
                 val seats = game.players
                 require(seats.size in MIN_PLAYERS..MAX_PLAYERS)
-                require(game.angles.size == seats.size && game.angles.all { it.isFinite() })
+                require(game.angles.isEmpty() || game.angles.size == seats.size)
+                require(game.angles.all { it.isFinite() })
                 val ids = seats.map { it.id } + seats.flatMap { p -> p.commanders.map { it.id } }
                 require(ids.distinct().size == ids.size && ids.all { it < game.nextId })
                 require(seats.all { it.commanders.isEmpty() == seats.first().commanders.isEmpty() })
             }
     }
 }
+
+/** Clockwise seat order, with the numbers facing the nearest table edge by default. */
+private fun defaultRotations(count: Int): List<Int> =
+    when (count) {
+        2 -> listOf(180, 0)
+        3 -> listOf(180, 270, 90)
+        4 -> listOf(90, 270, 270, 90)
+        5 -> listOf(180, 270, 270, 90, 90)
+        6 -> listOf(180, 270, 270, 0, 90, 90)
+        else -> error("Supported table sizes are 2 through 6")
+    }
 
 private fun Int.plusBounded(delta: Int): Int =
     (toLong() + delta).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()

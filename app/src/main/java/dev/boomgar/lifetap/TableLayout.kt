@@ -30,10 +30,28 @@ internal data class Target(
     val at: Pt,
     val radius: Float,
     val id: Int = -1,
-    val extra: Int = -1,
+    val commander: Int = -1,
     val angle: Float = 0f,
     val caption: String = "",
-)
+    val ray: Int = -1,
+) {
+    val hitRadius
+        get() = max(22f, radius)
+
+    private val extension
+        get() = if (action == Action.COUNTERS && caption.isNotEmpty()) radius * .7f else 0f
+
+    val halfWidth
+        get() = hitRadius + abs(direction(angle).x) * extension
+
+    val halfHeight
+        get() = hitRadius + abs(direction(angle).y) * extension
+
+    fun contains(point: Pt): Boolean {
+        val offset = (point - at).rotate(-angle)
+        return hypot(max(0f, abs(offset.x) - extension), offset.y) <= hitRadius
+    }
+}
 
 internal data class SeatLayout(
     val number: Pt,
@@ -51,7 +69,7 @@ internal class TableLayout(
     height: Float,
     previous: TableLayout? = null,
 ) {
-    val board = Board(width, height, game.angles)
+    val board = Board(width, height, game.players.size, game.angles)
     // Life taps only change the text. Keep the fitted rectangles and hit targets.
     val seats: List<SeatLayout> =
         game.players.mapIndexed { i, p ->
@@ -59,7 +77,7 @@ internal class TableLayout(
                 previous != null &&
                     previous.board.width == width &&
                     previous.board.height == height &&
-                    previous.game.angles == game.angles &&
+                    previous.board.angles == board.angles &&
                     previous.game.playing == game.playing &&
                     previous.game.players[i].copy(life = p.life) == p
             )
@@ -155,8 +173,8 @@ internal class TableLayout(
         val number = shifted(origin, p.number, 70f * s, 80f * s) { separate(it, base) }
         val tools = shifted(base, p.tools, toolWidth, toolHeight) { separate(number, it) }
         val controls = mutableListOf<Target>()
-        fun add(a: Action, at: Pt, rad: Float = r, extra: Int = -1, text: String = "") {
-            controls += Target(a, at, rad, p.id, extra, angle, text)
+        fun add(a: Action, at: Pt, rad: Float = r, commander: Int = -1, text: String = "") {
+            controls += Target(a, at, rad, p.id, commander, angle, text)
         }
         fun above(y: Float) = number + Pt(0f, y * s).rotate(angle)
         if (play) {
@@ -180,7 +198,8 @@ internal class TableLayout(
             if (crowns.size > 2) top += Triple(Action.COMMANDERS, -1, "+")
         }
         val pin = p.visibleCounter
-        val badge = if (pin == null) "" else pin.take(2) + " " + p.counters[pin]
+        val badge =
+            if (pin == null) "" else CounterCatalog.resolve(pin).badge(p.counters.getValue(pin))
         val counters = Triple(Action.COUNTERS, -1, badge)
         fun row(items: List<Triple<Action, Int, String>>, y: Float) {
             val widths = items.map {
@@ -218,7 +237,7 @@ internal class TableLayout(
         val minD = 50f + actions.size * 22f
         val maxD = max(minD, v.length() - 38f - actions.size * 22f)
         fun controls(d: Float) = actions.mapIndexed { j, a ->
-            Target(a, board.center + u * (d + (j - (actions.size - 1) / 2f) * 42f), 21f, extra = i)
+            Target(a, board.center + u * (d + (j - (actions.size - 1) / 2f) * 42f), 21f, ray = i)
         }
         val preferred = v.length() * .64f
         val obstacles = seats.flatMap {
@@ -235,6 +254,18 @@ internal class TableLayout(
         return controls(distance)
     }
 
+    fun seat(id: Int) = seats[game.players.indexOfFirst { it.id == id }]
+
+    fun dropRecipient(point: Pt): Int? {
+        if (
+            point.x !in 0f..board.width ||
+                point.y !in 0f..board.height ||
+                (point - board.center).length() <= hub.radius
+        )
+            return null
+        return game.players[board.hit(point)].id
+    }
+
     fun hit(point: Pt): Target {
         if ((point - board.center).length() <= hub.radius + 5f) return hub
         val index = board.hit(point)
@@ -249,13 +280,7 @@ internal class TableLayout(
         }
         seat.controls
             .filter { it.action != Action.UP && it.action != Action.DOWN }
-            .filter {
-                val offset = (point - it.at).rotate(-it.angle)
-                val extension =
-                    if (it.action == Action.COUNTERS && it.caption.isNotEmpty()) it.radius * .7f
-                    else 0f
-                hypot(max(0f, abs(offset.x) - extension), offset.y) <= max(22f, it.radius)
-            }
+            .filter { it.contains(point) }
             .minByOrNull { (point - it.at).length() }
             ?.let {
                 return it
@@ -265,7 +290,7 @@ internal class TableLayout(
             board.ends.forEachIndexed { i, end ->
                 val v = end - board.center
                 if ((d - v * (d.dot(v) / v.dot(v)).coerceIn(0f, 1f)).length() < 16f)
-                    return Target(Action.DIVIDER, point, 16f, extra = i)
+                    return Target(Action.DIVIDER, point, 16f, ray = i)
             }
             return Target(Action.NUMBER, point, 0f, p.id)
         }

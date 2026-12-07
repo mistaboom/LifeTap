@@ -7,7 +7,6 @@ import androidx.core.graphics.withScale
 import androidx.core.view.ViewCompat
 import dev.boomgar.lifetap.geometry.*
 import dev.boomgar.lifetap.model.*
-import kotlin.math.roundToInt
 
 /** A separate press per pointer lets two people change life at the same time. */
 internal class TableView(
@@ -26,7 +25,8 @@ internal class TableView(
     private var blocked = false
     private var ghost: Pt? = null
     private var crown: Int? = null
-    private val accessibility = TableAccessibility(this, density, ::scene, ::activate)
+    private val commands = TableCommands(current, change, show, ::tick, ::showDelta)
+    private val accessibility = TableAccessibility(this, density, ::scene, commands::activate)
 
     init {
         isFocusable = true
@@ -75,44 +75,16 @@ internal class TableView(
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 
-    private fun life(t: Target, amount: Int) {
-        val delta = if (t.action == Action.UP) amount else -amount
-        change(current().adjustLife(t.id, delta))
-        deltas[t.id] = (deltas[t.id] ?: 0) + delta
-        clearDelta.remove(t.id)?.let(::removeCallbacks)
+    private fun showDelta(id: Int, delta: Int) {
+        deltas[id] = (deltas[id] ?: 0) + delta
+        clearDelta.remove(id)?.let(::removeCallbacks)
         val clear = Runnable {
-            deltas.remove(t.id)
-            clearDelta.remove(t.id)
+            deltas.remove(id)
+            clearDelta.remove(id)
             invalidate()
         }
-        clearDelta[t.id] = clear
+        clearDelta[id] = clear
         postDelayed(clear, 1300)
-        tick()
-        invalidate()
-    }
-
-    private fun activate(t: Target, long: Boolean = false) {
-        val game = current()
-        val p = game.players.find { it.id == t.id }
-        when (t.action) {
-            Action.HUB -> if (game.playing) show(Panel.Menu) else change(game.start())
-            Action.UP,
-            Action.DOWN -> life(t, if (long) 10 else 1)
-            Action.ROTATE ->
-                change(game.update(t.id) { it.copy(rotation = (it.rotation + 45).mod(360)) })
-            Action.ADD -> change(game.addPlayer(t.extra))
-            Action.REMOVE -> show(Panel.Remove(t.extra))
-            Action.NUMBER -> show(Panel.Seat(t.id))
-            Action.MORE -> change(game.addCommander(t.id))
-            Action.LESS ->
-                if (p != null && p.commanders.size > 1)
-                    change(game.removeCommander(t.id, p.commanders.lastIndex))
-                else show(Panel.Disable)
-            Action.COMMANDERS -> show(Panel.Commanders(t.id))
-            Action.CROWN -> show(Panel.CommanderInfo(t.id, t.extra))
-            Action.COUNTERS -> show(Panel.Counters(t.id))
-            Action.DIVIDER -> Unit
-        }
         invalidate()
     }
 
@@ -134,7 +106,7 @@ internal class TableView(
                     override fun run() {
                         if (presses[id] !== press || press.moved || blocked) return
                         press.held = true
-                        life(t, 10)
+                        commands.activate(t, held = true)
                         postDelayed(this, 520)
                     }
                 }
@@ -147,58 +119,15 @@ internal class TableView(
         if (!press.moved && (point - press.start).length() <= slop) return
         val t = press.target
         val initial = press.layout
-        val game = current()
         if (t.action in lifeActions && !press.moved) {
             val next = initial.hit(point)
             if (next.id == t.id && next.action == t.action) return
         }
         press.moved = true
-        when (t.action) {
-            Action.ADD,
-            Action.REMOVE,
-            Action.DIVIDER -> {
-                val snapped = initial.board.drag(t.extra, point)
-                if (snapped != game.angles) {
-                    change(game.copy(angles = snapped))
-                    tick()
-                }
-            }
-            Action.ROTATE -> {
-                val i = initial.game.players.indexOfFirst { it.id == t.id }
-                val pivot = initial.seats[i].number
-                if ((point - pivot).length() < 14f) return
-                val angle =
-                    initial.seats[i].rotation + (point - pivot).angle() -
-                        (press.start - pivot).angle()
-                val snapped = ((angle / 15f).roundToInt() * 15).mod(360)
-                if (snapped != game.players[i].rotation) {
-                    change(game.update(t.id) { it.copy(rotation = snapped) })
-                    tick()
-                }
-            }
-            Action.CROWN -> {
-                ghost = point
-                crown = t.extra
-            }
-            Action.NUMBER,
-            Action.COUNTERS,
-            Action.COMMANDERS,
-            Action.MORE,
-            Action.LESS ->
-                if (!game.playing) {
-                    val seat = initial.seats[initial.game.players.indexOfFirst { it.id == t.id }]
-                    val delta = (point - press.start).rotate(-seat.rotation)
-                    val number = t.action == Action.NUMBER
-                    val old = if (number) seat.numberShift else seat.toolsShift
-                    val next = Shift(old.x + delta.x, old.y + delta.y)
-                    change(
-                        game.update(t.id) {
-                            if (number) it.copy(number = next) else it.copy(tools = next)
-                        }
-                    )
-                }
-            else -> Unit
-        }
+        if (t.action == Action.CROWN) {
+            ghost = point
+            crown = t.commander
+        } else commands.arrange(initial, t, press.start, point)
         invalidate()
     }
 
@@ -207,18 +136,8 @@ internal class TableView(
         press.timer?.let(::removeCallbacks)
         val t = press.target
         if (!cancelled && !press.held) {
-            if (!press.moved) activate(t)
-            else if (t.action == Action.CROWN) {
-                val board = press.layout.board
-                if (
-                    point.x in 0f..board.width &&
-                        point.y in 0f..board.height &&
-                        (point - board.center).length() > press.layout.hub.radius
-                ) {
-                    val target = press.layout.game.players[board.hit(point)]
-                    show(Panel.Damage(t.extra, target.id))
-                }
-            }
+            if (!press.moved) commands.activate(t)
+            else if (t.action == Action.CROWN) commands.drop(press.layout, t.commander, point)
         }
         ghost = null
         crown = null

@@ -43,7 +43,64 @@ class GameTest {
         assertNotEquals(inserted.commanders.first().id, replaced.players[1].commanders.first().id)
         val removed = replaced.removePlayer(second.id)
         assertTrue(removed.players.first().commanders.first().damage.isEmpty())
-        assertEquals(removed.players.size, removed.angles.size)
+        assertTrue(removed.angles.isEmpty())
+    }
+
+    @Test
+    fun freshSeatsFaceTheirTableEdgesAndUseAutomaticDividers() {
+        val directions =
+            listOf(
+                listOf(180, 0),
+                listOf(180, 270, 90),
+                listOf(90, 270, 270, 90),
+                listOf(180, 270, 270, 90, 90),
+                listOf(180, 270, 270, 0, 90, 90),
+            )
+        directions.forEach { expected ->
+            val fresh = Game.create(expected.size)
+            assertTrue(fresh.angles.isEmpty())
+            assertEquals(expected, fresh.players.map { it.rotation })
+        }
+    }
+
+    @Test
+    fun rosterChangesKeepManualChoicesAndReorientOnlyAutomaticSeats() {
+        val pair =
+            Game.create(2).update(1) {
+                // Explicitly choosing even the current default should pin it.
+                it.withRotation(180).copy(number = Shift(8f, -4f), tools = Shift(14f, 3f))
+            }
+        val three = Game.decode(pair.encode()).addPlayer(0)
+        assertEquals(pair.players[0], three.players[1])
+        assertEquals(listOf(180, 180, 90), three.players.map { it.rotation })
+        val back = three.removePlayer(three.players.first().id)
+        assertEquals(pair.players, back.players)
+    }
+
+    @Test
+    fun olderSavesKeepCustomDividersAndNondefaultRotations() {
+        val legacy =
+            """{
+            "players":[
+                {"id":1,"color":0,"life":26,"rotation":270,"number":{"x":6.5}},
+                {"id":2,"color":1,"life":31,"rotation":0}
+            ],
+            "angles":[270,90]
+        }"""
+        val restored = Game.decode(legacy)
+        assertEquals(listOf(270f, 90f), restored.angles)
+        val three = restored.addPlayer(0)
+        assertEquals(Shift(6.5f, 0f), three.players[1].number)
+        // The custom rotation now matches its seat default. It must stay fixed on the next change.
+        assertEquals(
+            270,
+            Game.decode(three.encode())
+                .removePlayer(three.players.first().id)
+                .players
+                .first()
+                .rotation,
+        )
+        assertEquals(90, three.players.last().rotation)
     }
 
     @Test

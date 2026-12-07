@@ -1,0 +1,22 @@
+package dev.boomgar.lifetap
+
+import android.content.SharedPreferences
+import android.util.Log
+import androidx.core.content.edit
+import dev.boomgar.lifetap.model.Game
+
+/** Single local save slot. The board and its editors never need to know where it lives. */
+internal class GameStore(private val preferences: SharedPreferences) {
+    fun load(): Game? {
+        val saved = preferences.getString("game", null) ?: return null
+        return try {
+            Game.decode(saved)
+        } catch (invalid: IllegalArgumentException) {
+            preferences.edit { putString("unreadable", saved) }
+            Log.w("LifeTap", "Could not restore table", invalid)
+            null
+        }
+    }
+
+    fun save(game: Game) = preferences.edit { putString("game", game.encode()) }
+}

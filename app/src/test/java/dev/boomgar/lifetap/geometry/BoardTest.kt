@@ -3,6 +3,7 @@ package dev.boomgar.lifetap.geometry
 import kotlin.math.abs
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,14 +11,13 @@ class BoardTest {
     private val w = 400f
     private val h = 890f
 
-    private fun table(n: Int) = Board(w, h, Board.defaults(n, w, h))
+    private fun table(n: Int) = Board(w, h, n)
 
     @Test
-    fun seatOrderAndPlayerFacingDefaults() {
+    fun seatOrderMatchesClockwiseHitTesting() {
         val two = table(2)
         assertEquals(0, two.hit(Pt(200f, 10f)))
         assertEquals(1, two.hit(Pt(200f, 880f)))
-        assertEquals(listOf(180f, 0f), two.angles.indices.map { Board.defaultRotation(2, it) })
         val three = table(3)
         assertEquals(0, three.hit(Pt(200f, 10f)))
         assertEquals(1, three.hit(Pt(350f, 600f)))
@@ -33,10 +33,15 @@ class BoardTest {
                 )
                 .map(four::hit),
         )
-        assertEquals(
-            listOf(90f, 270f, 270f, 90f),
-            four.angles.indices.map { Board.defaultRotation(4, it) },
-        )
+    }
+
+    @Test
+    fun automaticDividersAdaptToMeasuredSizeWhileExplicitAnglesStayFixed() {
+        val portrait = Board(w, h, 3, emptyList())
+        val square = Board(w, w, 3, emptyList())
+        assertNotEquals(portrait.angles, square.angles)
+        square.sectors.forEach { assertEquals(w * w / 3, area(it), 1f) }
+        assertEquals(portrait.angles, Board(w, w, 3, portrait.angles).angles)
     }
 
     @Test
@@ -44,7 +49,7 @@ class BoardTest {
         for (n in 2..6) {
             val board = table(n)
             board.sectors.forEachIndexed { index, s ->
-                checkFit(board, index, Board.defaultRotation(n, index), 1f)
+                checkFit(board, index, 0f, 1f)
                 assertEquals(index, board.hit(s.center))
                 assertEquals(w * h / n, area(s), 1f)
                 assertEquals(board.angles, board.drag(index, board.ends[index]))
@@ -118,7 +123,7 @@ class BoardTest {
     fun opposedSeatsStayCenteredWhenBothTouchTheHub() {
         val board = Board(412f, 915f, listOf(180f, 0f))
         board.sectors.forEachIndexed { index, sector ->
-            val box = sector.fit(Board.defaultRotation(2, index), 222f / 264, 10f, 42f)
+            val box = sector.fit(if (index == 0) 180f else 0f, 222f / 264, 10f, 42f)
             assertEquals(board.center.x, box.center.x, .01f)
         }
     }
