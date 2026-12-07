@@ -6,7 +6,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.test.core.app.ApplicationProvider
+import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.Game
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +21,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w412dp-h916dp-mdpi")
 class RestoreTest {
+    private fun tap(view: View, point: Pt) {
+        val density = view.resources.displayMetrics.density
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(0, 0, action, point.x * density, point.y * density, 0)
+            view.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
+
     private fun table(view: View): TableView? {
         if (view is TableView) return view
         if (view is ViewGroup) {
@@ -27,6 +38,33 @@ class RestoreTest {
             }
         }
         return null
+    }
+
+    @Test
+    fun startSavesTheOutcomeBeforeRevealAndBackClosesTheWheel() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("table", Context.MODE_PRIVATE)
+        val initial = Game.create(3)
+        prefs.edit().putString("game", initial.encode()).commit()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val clock = shadowOf(Looper.getMainLooper())
+        clock.idle()
+        val view = requireNotNull(table(controller.get().window.decorView))
+        val density = view.resources.displayMetrics.density
+        val layout = TableLayout(initial, view.width / density, view.height / density)
+        tap(view, layout.hub.at)
+        fun saved() = Game.decode(requireNotNull(prefs.getString("game", null)))
+        val playing = saved()
+        assertTrue(playing.playing && playing.openingWinnerId != null)
+        clock.idleFor(4, TimeUnit.SECONDS)
+        tap(view, layout.hub.at)
+        clock.idleFor(400, TimeUnit.MILLISECONDS)
+        controller.get().onBackPressedDispatcher.onBackPressed()
+        clock.idleFor(400, TimeUnit.MILLISECONDS)
+        val board = TableLayout(playing, view.width / density, view.height / density)
+        tap(view, board.seats.first().controls.first { it.action == Action.UP }.at)
+        assertEquals(playing.adjustLife(1, 1), saved())
+        controller.pause().stop().destroy()
     }
 
     @Test
@@ -43,13 +81,11 @@ class RestoreTest {
             val density = view.resources.displayMetrics.density
             val layout = TableLayout(initial, view.width / density, view.height / density)
             val up = layout.seats.first().controls.first { it.action == Action.UP }.at
-            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-                val event = MotionEvent.obtain(0, 0, action, up.x * density, up.y * density, 0)
-                view.dispatchTouchEvent(event)
-                event.recycle()
-            }
+            tap(view, up)
             val saved = Game.decode(requireNotNull(prefs.getString("game", null)))
             assertEquals(initial.adjustLife(1, step + 1), saved)
+            assertEquals(initial.openingRoll, saved.openingRoll)
+            assertEquals(initial.openingRollNumber, saved.openingRollNumber)
             if (step == 0) controller.recreate()
         }
         controller.pause().stop().destroy()

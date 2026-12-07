@@ -37,9 +37,7 @@ fun TableDialog(panel: Panel, game: Game, change: (Game) -> Unit, show: (Panel?)
                 verticalArrangement = Arrangement.spacedBy(LifeTapTheme.Dialog.rowGap),
             ) {
                 when (panel) {
-                    Panel.Menu -> TableMenu(game, ::finish, show)
                     Panel.Rematch -> Rematch(game, ::finish)
-                    Panel.Help -> TableHelp()
                     Panel.Disable -> DisableCommanders(game, ::finish)
                     is Panel.Commanders -> CommanderList(game, seat(panel.id), ::finish, show)
                     is Panel.CommanderInfo ->

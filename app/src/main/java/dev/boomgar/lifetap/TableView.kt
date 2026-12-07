@@ -3,6 +3,8 @@ package dev.boomgar.lifetap
 import android.content.Context
 import android.graphics.Canvas
 import android.view.*
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.core.graphics.withScale
 import androidx.core.view.ViewCompat
 import dev.boomgar.lifetap.geometry.*
@@ -22,12 +24,24 @@ internal class TableView(
     private val deltas = mutableMapOf<Int, Int>()
     private val clearDelta = mutableMapOf<Int, Runnable>()
     private var cached: TableLayout? = null
-    private var editingSeat: Int? = null
+    private val motion = TableMotion(this, current(), ::motionChanged)
     private var blocked = false
     private var ghost: Pt? = null
     private var crown: Int? = null
     private val commands = TableCommands(current, change, show, ::tick, ::showDelta)
-    private val accessibility = TableAccessibility(this, density, ::scene, ::activate)
+    private val accessibility = TableAccessibility(this, density, ::scene, motion, ::activate)
+    private val back =
+        object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                if (motion.roll != null) motion.advanceRoll() else motion.menu(false)
+            }
+        }
+
+    private fun motionChanged() {
+        back.isEnabled = motion.menuOpen || motion.roll != null
+        accessibility.invalidateRoot()
+        invalidate()
+    }
 
     init {
         isFocusable = true
@@ -43,7 +57,7 @@ internal class TableView(
     fun sync(game: Game, modal: Boolean) {
         blocked = modal
         if (modal) cancelTouches()
-        if (modal || game.playing || game.players.none { it.id == editingSeat }) edit(null)
+        motion.sync(game)
         if (cached?.game != game) {
             accessibility.invalidateRoot()
         }
@@ -52,13 +66,13 @@ internal class TableView(
 
     private fun scene(): TableLayout {
         val game = current()
-        return cached?.takeIf { it.game == game && it.editingSeat == editingSeat }
+        return cached?.takeIf { it.game == game && it.menuProgress == motion.progress }
             ?: TableLayout(
                     game,
                     width.coerceAtLeast(1) / density,
                     height.coerceAtLeast(1) / density,
                     cached,
-                    editingSeat,
+                    motion.progress,
                 )
                 .also { cached = it }
     }
@@ -70,7 +84,7 @@ internal class TableView(
 
     override fun onDraw(canvas: Canvas) {
         canvas.withScale(density, density) {
-            painter.draw(canvas, scene(), ghost, crown, deltas)
+            painter.draw(canvas, scene(), ghost, crown, deltas, motion.roll)
         }
     }
 
@@ -91,28 +105,38 @@ internal class TableView(
         invalidate()
     }
 
-    private fun edit(id: Int?) {
-        if (editingSeat == id) return
-        editingSeat = id
-        accessibility.invalidateRoot()
-        invalidate()
-    }
-
     private fun activate(t: Target, held: Boolean = false) {
-        when (t.action) {
-            Action.NUMBER -> edit(t.id.takeIf { it != editingSeat })
-            Action.PRESET_UP,
-            Action.PRESET_DOWN -> commands.activate(t)
+        if (blocked) return
+        when {
+            motion.roll != null -> motion.advanceRoll()
+            t.action == Action.HUB && current().playing -> motion.menu(!motion.menuOpen)
+            t.action == Action.RESTART && motion.menuOpen -> {
+                motion.menu(false)
+                commands.activate(t)
+            }
+            motion.menuOpen || motion.progress > 0f -> Unit
             else -> {
-                edit(null)
                 commands.activate(t, held)
+                motion.sync(current())
             }
         }
     }
 
     private fun down(id: Int, point: Pt) {
+        if (motion.roll != null) {
+            motion.advanceRoll()
+            return
+        }
         val layout = scene()
-        val t = layout.hit(point)
+        val hit = layout.hit(point)
+        // Tapping outside dismisses the wheel without changing the underlying game.
+        val t =
+            when {
+                motion.menuOpen && (point - layout.board.center).length() > layout.menuRadius ->
+                    layout.hub
+                !motion.menuOpen && motion.progress > 0f && hit.action != Action.HUB -> return
+                else -> hit
+            }
         if (
             presses.isNotEmpty() &&
                 (!layout.game.playing ||
@@ -145,7 +169,6 @@ internal class TableView(
             val next = initial.hit(point)
             if (next.id == t.id && next.action == t.action) return
         }
-        edit(null)
         press.moved = true
         if (t.action == Action.CROWN) {
             ghost = point
@@ -183,7 +206,14 @@ internal class TableView(
         if (!hasWindowFocus) cancelTouches()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        findViewTreeOnBackPressedDispatcherOwner()?.onBackPressedDispatcher?.addCallback(back)
+    }
+
     override fun onDetachedFromWindow() {
+        back.remove()
+        motion.reset()
         cancelTouches()
         clearDelta.values.forEach(::removeCallbacks)
         clearDelta.clear()

@@ -83,8 +83,35 @@ internal object LifeTapTheme {
         const val counterKey = 15f
         const val counterValue = 20f
         const val start = 16f
-        // Reserve the editor padding even while the controls are hidden, keeping digits steady.
+        const val first = 18f
         const val scoreWidth = (TableMetrics.scoreHalfWidth - Pill.scorePadding) * 2f
+    }
+
+    object Dial {
+        const val durationMs = 240L
+        const val inactiveOpacity = 102
+        const val separatorOpacity = 50
+        const val separatorWidth = 1f
+        const val separatorInset = 8f
+        const val centerRadiusFraction = .83f
+        const val centerFillOpacity = 19
+        const val iconStroke = 2.2f
+        const val iconRevealStart = .38f
+        const val dotRadius = 2.35f
+        const val dotSpacing = 9f
+    }
+
+    object Roll {
+        const val frames = 9
+        const val firstFrameMs = 55L
+        const val slowdownMs = 12L
+        const val resultMs = 2600L
+        const val winnerWash = 0x26ffffff
+        const val winnerStroke = 9f
+        const val otherShade = 0x55000000
+        const val badgeHalfWidth = 47f
+        const val badgeHalfHeight = 15f
+        const val dieStroke = 1.65f
     }
 
     object Board {

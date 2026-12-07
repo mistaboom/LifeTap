@@ -15,7 +15,10 @@ internal class TableCommands(
     fun activate(t: Target, held: Boolean = false) {
         val game = current()
         when (t.action) {
-            Action.HUB -> if (game.playing) show(Panel.Menu) else change(game.start())
+            Action.HUB -> if (!game.playing) change(game.start())
+            Action.RESTART -> if (game.playing) show(Panel.Rematch)
+            Action.DICE,
+            Action.MENU -> Unit
             Action.UP,
             Action.DOWN -> {
                 val amount = if (held) 10 else 1
@@ -27,8 +30,7 @@ internal class TableCommands(
             Action.ROTATE -> change(game.update(t.id) { it.withRotation(it.rotation + 45) })
             Action.ADD -> change(game.addPlayer(t.ray))
             Action.REMOVE -> game.players.getOrNull(t.ray)?.let { change(game.removePlayer(it.id)) }
-            Action.BACKGROUND,
-            Action.NUMBER -> Unit
+            Action.BACKGROUND -> Unit
             Action.PRESET_UP,
             Action.PRESET_DOWN -> {
                 val next = game.stepStartingLife(up = t.action == Action.PRESET_UP)

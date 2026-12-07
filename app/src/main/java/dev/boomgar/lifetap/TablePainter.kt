@@ -4,12 +4,15 @@ import android.graphics.*
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withSave
 import dev.boomgar.lifetap.LifeTapTheme.Board as Style
+import dev.boomgar.lifetap.LifeTapTheme.Dial
 import dev.boomgar.lifetap.LifeTapTheme.Pill
+import dev.boomgar.lifetap.LifeTapTheme.Roll
 import dev.boomgar.lifetap.LifeTapTheme.Text as Type
 import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.*
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Draws in the same dp coordinate space used for hit testing in [TableLayout]. */
 internal class TablePainter {
@@ -37,6 +40,7 @@ internal class TablePainter {
         drag: Pt?,
         commanderId: Int?,
         deltas: Map<Int, Int>,
+        roll: RollFrame? = null,
     ) {
         val board = layout.board
         val players = layout.game.players
@@ -70,6 +74,16 @@ internal class TablePainter {
             canvas.drawPath(path, fill)
             fill.shader = null
             canvas.withClip(path) {
+                if (roll != null) {
+                    val first = roll.winner == p.id
+                    if (first) {
+                        canvas.drawColor(Roll.winnerWash)
+                        canvas.drawPath(path, stroke(Roll.winnerStroke, ivory))
+                    }
+                    canvas.rollValue(seat, roll.values[p.id], first, tint.ink)
+                    if (roll.winner != null && !first) canvas.drawColor(Roll.otherShade)
+                    return@withClip
+                }
                 if (p.id == highlighted) {
                     canvas.drawColor(Style.highlight)
                     canvas.drawPath(path, stroke(Style.highlightStroke, tint.ink))
@@ -107,11 +121,12 @@ internal class TablePainter {
                 end.y,
                 stroke(Style.dividerStroke, dark),
             )
-            if (!layout.game.playing) {
+            if (roll == null && !layout.game.playing) {
                 canvas.divider(board.center, end, layout.dividers.filter { it.ray == index })
             }
         }
-        canvas.hub(layout.hub, layout.game.playing)
+        if (roll != null) return
+        canvas.hub(layout)
         if (owner != null && drag != null) {
             canvas.at(drag) {
                 drawCircle(0f, 0f, Style.ghostRadius, solid(dark))
@@ -159,7 +174,6 @@ internal class TablePainter {
             }
         }
         for (t in seat.controls) {
-            if (t.action == Action.NUMBER) continue
             at(t.at, t.angle, t.radius / TableMetrics.controlRadius) {
                 when (t.action) {
                     Action.UP,
@@ -319,29 +333,157 @@ internal class TablePainter {
         }
     }
 
-    private fun Canvas.hub(target: Target, playing: Boolean) =
-        at(target.at) {
-            val r = target.radius
-            drawCircle(
-                0f,
-                0f,
-                r + if (playing) Style.menuOutlineWidth else Style.startOutlineWidth,
-                solid(if (playing) Style.menuOutline else dark),
-            )
-            drawCircle(0f, 0f, r, solid(if (playing) dark else ivory))
-            if (playing) {
-                for (x in listOf(-9f, 0f, 9f)) drawCircle(x, 0f, 2.35f, solid(ivory))
-            } else {
-                path.rewind()
-                path.moveTo(-6f, -20f)
-                path.lineTo(10f, -10f)
-                path.lineTo(-6f, 0f)
-                path.close()
-                drawPath(path, solid(dark))
-                drawPath(path, stroke(1.6f, dark))
-                label("Start", 0f, 13f, Type.start, 55f, dark)
+    private fun Canvas.hub(layout: TableLayout) {
+        val hub = layout.hub
+        if (!layout.game.playing) {
+            startButton(hub)
+            return
+        }
+        val progress = layout.menuProgress.coerceIn(0f, 1f)
+        val radius = layout.menuRadius
+        // Delay the outer icons until there is space between them and the close button.
+        val reveal =
+            ((progress - Dial.iconRevealStart) / (1f - Dial.iconRevealStart)).coerceIn(0f, 1f)
+        at(hub.at) {
+            drawCircle(0f, 0f, radius + Style.menuOutlineWidth, solid(Style.menuOutline))
+            drawCircle(0f, 0f, radius, solid(dark))
+            if (reveal > 0f) {
+                val centerRadius = hub.radius * Dial.centerRadiusFraction
+                drawCircle(
+                    0f,
+                    0f,
+                    centerRadius,
+                    solid(faded(ivory, (reveal * Dial.centerFillOpacity).roundToInt())),
+                )
+                val separator =
+                    stroke(
+                        Dial.separatorWidth,
+                        faded(ivory, (reveal * Dial.separatorOpacity).roundToInt()),
+                    )
+                // Each spoke bisects the gap between neighboring actions.
+                for (target in layout.menuButtons) {
+                    val v = target.at - hub.at
+                    if (v.length() == 0f) continue
+                    val ray = (v * (1f / v.length())).rotate(180f / layout.menuButtons.size)
+                    val inner = ray * (centerRadius + Dial.separatorInset)
+                    val outer = ray * (radius - Dial.separatorInset)
+                    drawLine(inner.x, inner.y, outer.x, outer.y, separator)
+                }
+            }
+            menuToggle(progress)
+        }
+        if (reveal == 0f) return
+        for (target in layout.menuButtons) {
+            val active = target.action == Action.RESTART
+            val opacity = if (active) 255 else Dial.inactiveOpacity
+            val color = faded(ivory, (opacity * reveal).roundToInt())
+            at(target.at, scale = reveal) {
+                menuIcon(target.action, color)
             }
         }
+    }
+
+    private fun Canvas.startButton(hub: Target) =
+        at(hub.at) {
+            drawCircle(0f, 0f, hub.radius + Style.startOutlineWidth, solid(dark))
+            drawCircle(0f, 0f, hub.radius, solid(ivory))
+            path.rewind()
+            path.moveTo(-6f, -20f)
+            path.lineTo(10f, -10f)
+            path.lineTo(-6f, 0f)
+            path.close()
+            drawPath(path, solid(dark))
+            drawPath(path, stroke(1.6f, dark))
+            label("Start", 0f, 13f, Type.start, 55f, dark)
+        }
+
+    private fun Canvas.menuToggle(progress: Float) {
+        if (progress < 1f) {
+            val dots = solid(faded(ivory, ((1f - progress) * 255f).roundToInt()))
+            for (i in -1..1) drawCircle(
+                i * Dial.dotSpacing * (1f - progress),
+                0f,
+                Dial.dotRadius,
+                dots,
+            )
+        }
+        if (progress > 0f) {
+            withSave {
+                rotate(45f * progress)
+                sign(
+                    true,
+                    9f * progress,
+                    faded(ivory, (255f * progress).roundToInt()),
+                    Dial.iconStroke,
+                )
+            }
+        }
+    }
+
+    private fun Canvas.menuIcon(action: Action, color: Int) {
+        when (action) {
+            Action.DICE -> {
+                drawRoundRect(-11f, -11f, 11f, 11f, 4f, 4f, stroke(Dial.iconStroke, color))
+                drawCircle(0f, 0f, 1.7f, solid(color))
+                for (x in -5..5 step 10) for (y in -5..5 step 10) drawCircle(
+                    x.toFloat(),
+                    y.toFloat(),
+                    1.7f,
+                    solid(color),
+                )
+            }
+            Action.RESTART -> {
+                drawArc(
+                    -10f,
+                    -10f,
+                    10f,
+                    10f,
+                    192f,
+                    307f,
+                    false,
+                    stroke(Dial.iconStroke, color),
+                )
+                poly(color, Dial.iconStroke, -10f, -10f, -10f, -2f, -2f, -2f)
+            }
+            Action.MENU -> {
+                for (y in -7..7 step 7) drawLine(
+                    -11f,
+                    y.toFloat(),
+                    11f,
+                    y.toFloat(),
+                    stroke(Dial.iconStroke, color),
+                )
+            }
+            else -> Unit
+        }
+    }
+
+    private fun Canvas.rollValue(seat: SeatLayout, value: Int?, first: Boolean, ink: Int) {
+        at(seat.number, seat.rotation, seat.size / TableMetrics.scoreSize) {
+            val color = if (first) ivory else ink
+            at(Pt(0f, -TableMetrics.signOffset)) { twentySidedDie(color) }
+            label(value?.toString() ?: "–", 0f, 0f, TableMetrics.scoreSize, Type.scoreWidth, color)
+            if (first) {
+                val w = Roll.badgeHalfWidth
+                val h = Roll.badgeHalfHeight
+                at(Pt(0f, TableMetrics.signOffset)) {
+                    drawRoundRect(-w, -h, w, h, h, h, solid(ivory))
+                    label("FIRST", 0f, 0f, Type.first, 2f * w - h, dark)
+                }
+            }
+        }
+    }
+
+    private fun Canvas.twentySidedDie(color: Int) {
+        val pen = Roll.dieStroke
+        poly(color, pen, 0f, -13f, 11f, -6f, 11f, 6f, 0f, 13f, -11f, 6f, -11f, -6f, 0f, -13f)
+        poly(color, pen, 0f, -8f, 7f, 4f, -7f, 4f, 0f, -8f)
+        poly(color, pen, -11f, -6f, 0f, -8f, 11f, -6f)
+        poly(color, pen, -11f, -6f, -7f, 4f, 0f, 13f, 7f, 4f, 11f, -6f)
+        drawLine(0f, -13f, 0f, -8f, line)
+        drawLine(-11f, 6f, -7f, 4f, line)
+        drawLine(11f, 6f, 7f, 4f, line)
+    }
 
     private fun Canvas.crown(color: Int) {
         poly(

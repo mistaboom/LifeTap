@@ -23,11 +23,9 @@ class TableCommandsTest {
     private fun layout(previous: TableLayout? = null) = TableLayout(game, 412f, 916f, previous)
 
     @Test
-    fun setupNumberDoesNotOpenADialogAndPresetStepsAreShared() {
-        val number = Target(Action.NUMBER, Pt(0f, 0f), 24f, id = game.players.first().id)
+    fun presetStepsAreSharedWithoutOpeningADialog() {
+        val number = layout().targets.first { it.action == Action.PRESET_UP }
         commands.activate(number)
-        assertNull(panel)
-        commands.activate(number.copy(action = Action.PRESET_UP))
         assertEquals(listOf(60, 60), game.players.map { it.life })
         game = game.adjustLife(number.id, -60)
         commands.activate(number.copy(action = Action.PRESET_UP))

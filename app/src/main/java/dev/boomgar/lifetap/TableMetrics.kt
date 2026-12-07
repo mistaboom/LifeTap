@@ -11,10 +11,12 @@ internal object TableMetrics {
     const val counterWidth = 72f
     const val scoreSize = 104f
     const val scoreHalfWidth = 70f
-    const val numberHitAspect = .58f
     const val signOffset = 67f
     const val setupHubRadius = 39f
     const val playHubRadius = 32f
+    const val menuRadius = 104f
+    const val menuRing = 68f
+    const val menuButtonRadius = 24f
     const val hubClearance = 44f
     const val edgeMargin = 10f
     const val dividerRadius = 21f

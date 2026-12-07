@@ -121,6 +121,8 @@ class TableViewTest {
         assertEquals(2, game.players.size)
         tap(layout().hub.at)
         assertTrue(game.playing)
+        shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
+        view.layout(0, 0, 412, 916)
         drag(at(Action.CROWN), layout().seats.last().number)
         assertEquals(
             Panel.Damage(game.players.first().commanders.first().id, game.players.last().id),
@@ -179,29 +181,78 @@ class TableViewTest {
     }
 
     @Test
-    fun inlinePresetsStayOpenWhileSteppingAndDismissOnBlankSpaceOrTheNumber() {
+    fun everySetupSeatHasPermanentSharedPresets() {
         game = pixelTable()
-        view.layout(0, 0, 448, 997)
-        val id = game.players.first().id
-        val edited = TableLayout(game, 448f, 997f, editingSeat = id)
-        val number = edited.seat(id).number
-        val down = edited.targets.single { it.action == Action.PRESET_DOWN }.at
-
-        tap(number)
-        tap(down)
-        tap(down)
+        tap(at(Action.PRESET_DOWN, 0))
+        tap(layout().seats[1].number)
+        tap(Pt(36f, 60f))
+        tap(at(Action.PRESET_DOWN, 1))
         assertEquals(listOf(25, 25, 25), game.players.map { it.life })
-        tap(Pt(36f, 60f))
-        tap(down)
-        assertEquals(25, game.startingLife)
-
-        // A hidden sign can fall inside the number's tap area. Begin the toggle from blank space.
-        tap(Pt(36f, 60f))
-        tap(number)
-        tap(number)
-        tap(down)
-        assertEquals(25, game.startingLife)
+        tap(at(Action.PRESET_UP, 2))
+        assertEquals(listOf(30, 30, 30), game.players.map { it.life })
         assertNull(panel)
+    }
+
+    @Test
+    fun wheelPlaceholdersDoNothingAndOutsideTapOnlyDismisses() {
+        game = pixelTable().start()
+        val initial = game
+        val open = TableLayout(game, 412f, 916f, menuProgress = 1f)
+        fun settle() {
+            shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
+            view.layout(0, 0, 412, 916)
+        }
+        fun icon(action: Action) = open.menuButtons.single { it.action == action }.at
+        tap(open.hub.at)
+        settle()
+        tap(icon(Action.DICE))
+        tap(icon(Action.MENU))
+        assertNull(panel)
+        assertEquals(initial, game)
+        tap(at(Action.UP))
+        settle()
+        assertEquals(initial, game)
+        tap(open.hub.at)
+        settle()
+        tap(icon(Action.RESTART))
+        assertEquals(Panel.Rematch, panel)
+        assertEquals(initial, game)
+    }
+
+    @Test
+    fun rollRevealsTheSavedWinnerAndDoesNotReplayOnResume() {
+        val motion = TableMotion(view, game) {}
+        game = game.start()
+        motion.sync(game)
+        val clock = shadowOf(Looper.getMainLooper())
+        repeat(8) {
+            val frame = requireNotNull(motion.roll)
+            assertEquals(game.players.size, frame.values.values.toSet().size)
+            clock.idleFor(140, TimeUnit.MILLISECONDS)
+        }
+        assertEquals(RollFrame(game.openingRoll, game.openingWinnerId), motion.roll)
+        clock.idleFor(3, TimeUnit.SECONDS)
+        assertNull(motion.roll)
+        motion.sync(game.edit())
+        motion.sync(game.edit().start())
+        assertNull(motion.roll)
+        motion.sync(game.newGame().start())
+        assertNotNull(motion.roll)
+        motion.reset()
+    }
+
+    @Test
+    fun tapsDuringTheRollNeverChangeLife() {
+        tap(layout().hub.at)
+        val started = game
+        assertNotNull(started.openingWinnerId)
+        val up = at(Action.UP)
+        tap(up)
+        assertEquals(started, game)
+        shadowOf(Looper.getMainLooper()).idleFor(4, TimeUnit.SECONDS)
+        view.layout(0, 0, 412, 916)
+        tap(up)
+        assertEquals(started.adjustLife(started.players.first().id, 1), game)
     }
 
     @Test
@@ -218,13 +269,13 @@ class TableViewTest {
     fun renderReferenceBoards() {
         val dir = File("build/reports/table-preview").apply { mkdirs() }
         val painter = TablePainter()
-        fun render(name: String, table: TableLayout) {
+        fun render(name: String, table: TableLayout, roll: RollFrame? = null) {
             val w = table.board.width.toInt() * 2
             val h = table.board.height.toInt() * 2
             val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(image)
             canvas.scale(2f, 2f)
-            painter.draw(canvas, table, null, null, emptyMap())
+            painter.draw(canvas, table, null, null, emptyMap(), roll)
             assertNotEquals(image.getPixel(50, 100), image.getPixel(w - 74, h - 142))
             File(dir, "$name.png").outputStream().use {
                 image.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -238,12 +289,17 @@ class TableViewTest {
                     .let { if (playing && n > 2) it.setCounter(2, "Poison", 3) else it }
                     .copy(playing = playing)
             render("$n-$playing", TableLayout(sample, 412f, 916f))
+            if (playing) render("$n-menu", TableLayout(sample, 412f, 916f, menuProgress = 1f))
         }
         val pixel = pixelTable()
-        render(
-            "pixel-t-setup",
-            TableLayout(pixel, 448f, 997f, editingSeat = pixel.players.first().id),
+        render("pixel-t-setup", TableLayout(pixel, 448f, 997f))
+        val playing = pixel.start(kotlin.random.Random(9))
+        val table = TableLayout(playing, 448f, 997f)
+        render("pixel-t-play", table)
+        render("pixel-t-roll", table, RollFrame(playing.openingRoll, playing.openingWinnerId))
+        for (step in 1..4) render(
+            "pixel-t-menu-$step",
+            TableLayout(playing, 448f, 997f, menuProgress = step / 4f),
         )
-        render("pixel-t-play", TableLayout(pixel.start(), 448f, 997f))
     }
 }

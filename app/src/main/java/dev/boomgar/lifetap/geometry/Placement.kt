@@ -16,20 +16,21 @@ internal data class Obstacle(
     }
 }
 
+/** Legal centers lie on the side where normal dot center >= limit. */
+internal data class HalfPlane(val normal: Pt, val limit: Float)
+
 /**
  * Fits axis-aligned controls in a convex polygon in the player's coordinate system. Each horizontal
  * scan leaves one legal interval between the polygon edges. The nearest free x is either the
  * preferred x, an edge, or the end of an obstacle's exclusion interval.
  */
 internal class Placement(polygon: List<Pt>) {
-    private data class Edge(val normal: Pt, val limit: Float)
-
     private val edges =
         polygon.indices.map { i ->
             val a = polygon[i]
             val d = polygon[(i + 1) % polygon.size] - a
             val n = Pt(-d.y, d.x) * (1f / d.length())
-            Edge(n, n.dot(a))
+            HalfPlane(n, n.dot(a))
         }
     private val top = polygon.minOf { it.y }
     private val bottom = polygon.maxOf { it.y }
@@ -43,7 +44,17 @@ internal class Placement(polygon: List<Pt>) {
                     .blocks(shape.at, shape.w, shape.h)
             }
 
-    fun nearest(preferred: Pt, w: Float, h: Float, obstacles: List<Obstacle>): Pt? {
+    fun nearest(
+        preferred: Pt,
+        w: Float,
+        h: Float,
+        obstacles: List<Obstacle>,
+        constraints: List<HalfPlane> = emptyList(),
+    ): Pt? {
+        val bounds =
+            edges.map { (n, limit) ->
+                HalfPlane(n, limit + abs(n.x) * w + abs(n.y) * h)
+            } + constraints
         var best: Pt? = null
         var cost = Float.POSITIVE_INFINITY
         val starts = FloatArray(obstacles.size)
@@ -53,8 +64,8 @@ internal class Placement(polygon: List<Pt>) {
             if (dy * dy >= cost) return
             var left = Float.NEGATIVE_INFINITY
             var right = Float.POSITIVE_INFINITY
-            for ((n, limit) in edges) {
-                val bound = limit + abs(n.x) * w + abs(n.y) * h - n.y * y
+            for ((n, limit) in bounds) {
+                val bound = limit - n.y * y
                 when {
                     n.x > 1e-5f -> left = max(left, bound / n.x)
                     n.x < -1e-5f -> right = min(right, bound / n.x)

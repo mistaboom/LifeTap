@@ -1,5 +1,6 @@
 package dev.boomgar.lifetap.model
 
+import kotlin.random.Random
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -44,14 +45,28 @@ data class Game(
         players.maxOf { p ->
             maxOf(p.id, p.commanders.maxOfOrNull { it.id } ?: 0)
         } + 1,
+    val openingRoll: Map<Int, Int> = emptyMap(),
+    /** Identifies a fresh roll even when two games happen to draw identical values. */
+    val openingRollNumber: Long = 0,
 ) {
-    fun start() = copy(playing = true)
+    val openingWinnerId: Int?
+        get() = openingRoll.maxByOrNull { it.value }?.key
+
+    fun start(random: Random = Random.Default): Game {
+        if (openingRoll.isNotEmpty()) return copy(playing = true)
+        return copy(
+            playing = true,
+            openingRoll = rollDistinct(players.map { it.id }, random),
+            openingRollNumber = openingRollNumber + 1,
+        )
+    }
 
     fun edit() = copy(playing = false)
 
     /** Preserve the layout, including which counters each seat has chosen to show. */
     fun newGame() =
         copy(
+            openingRoll = emptyMap(),
             players =
                 players.map { p ->
                     p.copy(
@@ -59,7 +74,7 @@ data class Game(
                         commanders = p.commanders.map { Commander(it.id) },
                         counters = p.counters.mapValues { 0 },
                     )
-                }
+                },
         )
 
     fun setStartingLife(value: Int) =
@@ -125,6 +140,7 @@ data class Game(
         val newFacing = defaultRotations(seats.size)
         return copy(
             angles = rays,
+            openingRoll = emptyMap(),
             players =
                 seats.mapIndexed { i, p ->
                     // Older saves lack rotationFixed. A nondefault angle was a manual edit.
@@ -245,6 +261,11 @@ data class Game(
                 val ids = seats.map { it.id } + seats.flatMap { p -> p.commanders.map { it.id } }
                 require(ids.distinct().size == ids.size && ids.all { it < game.nextId })
                 require(seats.all { it.commanders.isEmpty() == seats.first().commanders.isEmpty() })
+                if (game.openingRoll.isNotEmpty()) {
+                    require(game.openingRoll.keys == seats.map { it.id }.toSet())
+                    val rolls = game.openingRoll.values
+                    require(rolls.all { it in 1..20 } && rolls.distinct().size == seats.size)
+                }
             }
     }
 }

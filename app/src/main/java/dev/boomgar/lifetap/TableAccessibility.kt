@@ -15,11 +15,21 @@ internal class TableAccessibility(
     host: View,
     private val density: Float,
     private val scene: () -> TableLayout,
+    private val motion: TableMotion,
     private val activate: (Target, Boolean) -> Unit,
 ) : ExploreByTouchHelper(host) {
+    private fun visible(t: Target) =
+        when {
+            motion.roll != null -> t.action == Action.HUB
+            motion.menuOpen ->
+                t.action in setOf(Action.HUB, Action.RESTART, Action.DICE, Action.MENU)
+            else -> true
+        }
+
     override fun getVirtualViewAt(x: Float, y: Float): Int {
         val layout = scene()
-        val hit = layout.hit(Pt(x / density, y / density))
+        val hit = if (motion.roll != null) layout.hub else layout.hit(Pt(x / density, y / density))
+        if (!visible(hit)) return INVALID_ID
         return layout.targets
             .indexOfFirst {
                 it.action == hit.action &&
@@ -31,7 +41,7 @@ internal class TableAccessibility(
     }
 
     override fun getVisibleVirtualViews(ids: MutableList<Int>) {
-        ids.addAll(scene().targets.indices)
+        scene().targets.forEachIndexed { index, t -> if (visible(t)) ids.add(index) }
     }
 
     override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
@@ -49,13 +59,22 @@ internal class TableAccessibility(
             prefix +
                 when (t.action) {
                     Action.BACKGROUND -> ""
-                    Action.HUB -> if (game.playing) "Table menu" else "Start game"
+                    Action.HUB ->
+                        when {
+                            motion.roll != null ->
+                                motion.roll?.winner?.let {
+                                    game.label(it) + " goes first. Tap to play."
+                                } ?: "Rolling for first player. Tap to reveal."
+                            motion.menuOpen -> "Close table menu"
+                            game.playing -> "Open table menu"
+                            else -> "Start game"
+                        }
+                    Action.DICE -> "Dice, coming soon"
+                    Action.MENU -> "Menu, coming soon"
+                    Action.RESTART -> "Restart or edit layout"
                     Action.ADD -> "Insert player at divider " + (t.ray + 1)
                     Action.REMOVE -> "Remove " + game.label(game.players[t.ray].id)
                     Action.DIVIDER -> "Divider"
-                    Action.NUMBER ->
-                        if (layout.editingSeat == t.id) "Hide starting life controls"
-                        else "Show starting life controls for everyone"
                     Action.PRESET_UP -> "Next starting life for everyone"
                     Action.PRESET_DOWN -> "Previous starting life for everyone"
                     Action.ROTATE -> "Rotate 45 degrees"
@@ -68,8 +87,10 @@ internal class TableAccessibility(
                     Action.DOWN -> "Lose one. Hold for ten."
                 }
         node.className = "android.widget.Button"
-        node.isClickable = true
-        node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+        node.isEnabled = t.action != Action.DICE && t.action != Action.MENU
+        node.isClickable = node.isEnabled
+        if (node.isEnabled) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+        if (motion.roll != null) node.liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         if (t.action == Action.UP || t.action == Action.DOWN) {
             node.isLongClickable = true
             node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
@@ -77,12 +98,14 @@ internal class TableAccessibility(
         fun px(dp: Float) = (dp * density).roundToInt()
         setBoundsInScreenFromBoundsInParent(
             node,
-            Rect(
-                px(t.at.x - t.halfWidth),
-                px(t.at.y - t.halfHeight),
-                px(t.at.x + t.halfWidth),
-                px(t.at.y + t.halfHeight),
-            ),
+            if (motion.roll != null) Rect(0, 0, px(layout.board.width), px(layout.board.height))
+            else
+                Rect(
+                    px(t.at.x - t.halfWidth),
+                    px(t.at.y - t.halfHeight),
+                    px(t.at.x + t.halfWidth),
+                    px(t.at.y + t.halfHeight),
+                ),
         )
     }
 
@@ -93,6 +116,7 @@ internal class TableAccessibility(
                 action != AccessibilityNodeInfo.ACTION_LONG_CLICK
         )
             return false
+        if (!visible(t) || t.action == Action.DICE || t.action == Action.MENU) return false
         activate(t, action == AccessibilityNodeInfo.ACTION_LONG_CLICK)
         sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
         return true

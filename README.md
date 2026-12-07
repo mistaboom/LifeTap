@@ -4,13 +4,13 @@ An offline Android life counter for two to six people sharing a phone. Each play
 
 ## Set up a table
 
-- Tap any total to reveal **+** and **−**. Step through **20, 25, 30, 40, and 60** for the whole table. Tap the total again or tap empty space to close the controls.
+- Use **+** and **−** on any life total to step through **20, 25, 30, 40, and 60** for the whole table. These buttons stay visible throughout setup.
 - Tap the rotation arrow for a 45° turn. Drag the arrow around the number for 15° steps.
 - Drag a dividing line or its buttons to resize the slices. The line snaps into place. With two seats, the whole dividing line rotates together.
 - Tap **+** on a divider to insert a seat. **−** immediately removes the seat clockwise from that divider. The dividers rebalance and each remaining seat keeps its manually chosen orientation.
 - Each number follows the center of its slice. The crown and counters sit together near the central corner. On a straight edge, they use the nearest available space beside the center.
 - Use the buttons beside a crown to add or remove commanders. Partners belong to that seat. Removing its final commander turns commanders off for the table after confirmation.
-- Tap **Start** to lock the layout.
+- Tap **Start** to lock the layout and roll for first player. Each seat gets a different d20 value. The highest roll gets a **FIRST** badge, then the table returns to life totals. Tap to skip the rolling animation or dismiss the result.
 
 ## Play
 
@@ -18,7 +18,12 @@ Tap above your total to gain one life or below it to lose one. Directions follow
 
 Drag a crown onto a recipient to record commander combat damage. While dragging, each seat shows the damage it has taken from that commander. Tap a crown to track casts, check tax, or correct a damage total.
 
-Tap the stacked layers to add, pin, or adjust counters. The center menu lets you edit the layout or start a fresh game. The app saves the current table locally and keeps the screen awake while open.
+Tap the stacked layers to add, pin, or adjust counters. The app saves the current table locally and keeps the screen awake while open.
+
+Tap the center button to expand the radial menu. The totals and controls move aside. Tap **×**, tap outside the wheel, or use Android Back to close it.
+
+- **Restart** opens a confirmation with options to start a fresh game or edit the layout. A fresh game rolls again. Editing the same seats keeps the original roll.
+- **Dice** and **Menu** are placeholders.
 
 ## Build
 
@@ -39,6 +44,7 @@ On a filesystem without executable permissions, use `bash gradlew` in place of `
 - `LifeTapTheme` defines the table palette, typography, dialog styles, and control surfaces. Change `LifeTapTheme.Pill.darkness` to darken or lighten the shared pills. `TableMetrics` holds dimensions shared by the renderer and the Android-independent layout code.
 - `TableCommands` maps taps, holds, and drags to game updates or editor requests. It runs without an Android device.
 - `TableView` handles Android pointers, timing, and haptics. `TablePainter` renders the board.
+- `TableMotion` animates the menu and presents the opening roll. Only the final roll is saved.
 - `TableDialog` routes requests to the Compose editors in `dialog`, which share input controls.
 - `MainActivity` owns the current game. `GameStore` reads and writes the local save.
 

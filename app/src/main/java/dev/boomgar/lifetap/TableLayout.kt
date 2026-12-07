@@ -12,10 +12,12 @@ internal fun Pt.rotate(angle: Float): Pt {
 internal enum class Action {
     BACKGROUND,
     HUB,
+    DICE,
+    RESTART,
+    MENU,
     ADD,
     REMOVE,
     DIVIDER,
-    NUMBER,
     PRESET_UP,
     PRESET_DOWN,
     ROTATE,
@@ -44,24 +46,17 @@ internal data class Target(
     private val extension
         get() = if (action == Action.COUNTERS && caption.isNotEmpty()) radius * .7f else 0f
 
-    private val numberHeight
-        get() = max(TableMetrics.minimumHitRadius, radius * TableMetrics.numberHitAspect)
-
     // Project the actual touch shape onto each screen axis for accessibility bounds.
-    private fun extent(along: Float, across: Float) =
-        if (action == Action.NUMBER) abs(along) * hitRadius + abs(across) * numberHeight
-        else hitRadius + abs(along) * extension
+    private fun extent(along: Float) = hitRadius + abs(along) * extension
 
     val halfWidth
-        get() = direction(angle).let { extent(it.x, it.y) }
+        get() = extent(direction(angle).x)
 
     val halfHeight
-        get() = direction(angle).let { extent(it.y, it.x) }
+        get() = extent(direction(angle).y)
 
     fun contains(point: Pt): Boolean {
         val offset = (point - at).rotate(-angle)
-        if (action == Action.NUMBER)
-            return abs(offset.x) <= hitRadius && abs(offset.y) <= numberHeight
         return hypot(max(0f, abs(offset.x) - extension), offset.y) <= hitRadius
     }
 }
@@ -73,15 +68,57 @@ internal data class SeatLayout(
     val controls: List<Target>,
 )
 
+private fun Pt.toward(other: Pt, progress: Float) = this + (other - this) * progress
+
+/** Retain both fitted arrangements. Animation frames interpolate coordinates only. */
+private class SeatEndpoints(
+    board: Board,
+    index: Int,
+    player: Player,
+    dividers: List<Target>,
+    playing: Boolean,
+    radius: Float,
+) {
+    private val closed = SeatPlacement(board, index, player, dividers).layout(playing)
+    private val open by
+        lazy(LazyThreadSafetyMode.NONE) {
+            SeatPlacement(board, index, player, emptyList(), radius, closed).layout(playing = true)
+        }
+
+    fun at(progress: Float): SeatLayout {
+        if (progress <= 0f) return closed
+        if (progress >= 1f) return open
+        return closed.copy(
+            number = closed.number.toward(open.number, progress),
+            size = closed.size + (open.size - closed.size) * progress,
+            controls =
+                closed.controls.mapIndexed { i, start ->
+                    val end = open.controls[i]
+                    start.copy(
+                        at = start.at.toward(end.at, progress),
+                        radius = start.radius + (end.radius - start.radius) * progress,
+                    )
+                },
+        )
+    }
+}
+
 /** All distances are dp. Drawing, accessibility and pointer dispatch share these targets. */
 internal class TableLayout(
     val game: Game,
     width: Float,
     height: Float,
     previous: TableLayout? = null,
-    val editingSeat: Int? = null,
+    menuProgress: Float = 0f,
 ) {
-    val board = Board(width, height, game.players.size, game.angles)
+    val menuProgress = if (game.playing) menuProgress.coerceIn(0f, 1f) else 0f
+    val board: Board =
+        previous?.board?.takeIf {
+            it.width == width &&
+                it.height == height &&
+                previous.game.players.size == game.players.size &&
+                previous.game.angles == game.angles
+        } ?: Board(width, height, game.players.size, game.angles)
     private val dividerButtons = board.ends.indices.flatMap(::divider)
     val dividers = if (game.playing) emptyList() else dividerButtons
     val hub =
@@ -91,10 +128,25 @@ internal class TableLayout(
             if (game.playing) TableMetrics.playHubRadius else TableMetrics.setupHubRadius,
         )
 
+    private val expandedRadius = min(TableMetrics.menuRadius, min(width, height) * .28f)
+    val menuRadius = hub.radius + (expandedRadius - hub.radius) * this.menuProgress
+    val menuButtons =
+        if (this.menuProgress == 0f) emptyList()
+        else {
+            val ring =
+                TableMetrics.menuRing * expandedRadius / TableMetrics.menuRadius * this.menuProgress
+            listOf(Action.DICE, Action.RESTART, Action.MENU).mapIndexed { index, action ->
+                Target(
+                    action,
+                    board.center + direction(-90f + index * 120f) * ring,
+                    TableMetrics.menuButtonRadius,
+                )
+            }
+        }
+
     // Cache by the two bounding rays. A drag only changes the adjoining seats.
-    val seats: List<SeatLayout> =
+    private val endpoints: List<SeatEndpoints> =
         game.players.mapIndexed { i, p ->
-            val editing = editingSeat == p.id
             if (
                 previous != null &&
                     previous.board.width == width &&
@@ -102,22 +154,25 @@ internal class TableLayout(
                     previous.game.players.size == game.players.size &&
                     previous.board.sectors[i].polygon == board.sectors[i].polygon &&
                     previous.game.playing == game.playing &&
-                    (previous.editingSeat == p.id) == editing &&
                     previous.game.players[i].copy(life = p.life) == p
             )
-                previous.seats[i]
+                previous.endpoints[i]
             else
-                SeatPlacement(
-                        board,
-                        i,
-                        p,
-                        dividerButtons.filter {
-                            it.ray == i || it.ray == (i + 1) % game.players.size
-                        },
-                    )
-                    .layout(game.playing, editing)
+                SeatEndpoints(
+                    board,
+                    i,
+                    p,
+                    dividerButtons.filter {
+                        it.ray == i || it.ray == (i + 1) % game.players.size
+                    },
+                    game.playing,
+                    expandedRadius,
+                )
         }
-    val targets = seats.flatMap { it.controls } + dividers + hub
+    val seats = endpoints.map { it.at(this.menuProgress) }
+    val targets =
+        if (this.menuProgress == 1f) menuButtons + hub
+        else seats.flatMap { it.controls } + dividers + hub
 
     private fun divider(i: Int): List<Target> {
         val v = board.ends[i] - board.center
@@ -143,14 +198,19 @@ internal class TableLayout(
         if (
             point.x !in 0f..board.width ||
                 point.y !in 0f..board.height ||
-                (point - board.center).length() <= hub.radius
+                (point - board.center).length() <= menuRadius
         )
             return null
         return game.players[board.hit(point)].id
     }
 
     fun hit(point: Pt): Target {
-        if ((point - board.center).length() <= hub.radius + 5f) return hub
+        val distance = (point - board.center).length()
+        if (distance <= hub.radius + if (menuProgress > 0f) 0f else 5f) return hub
+        if (menuProgress > 0f && distance <= menuRadius) {
+            // The three icons share a ring. Their perpendicular bisectors are the painted spokes.
+            return menuButtons.minBy { (point - it.at).length() }
+        }
         val index = board.hit(point)
         val seat = seats[index]
         if (!game.playing) {

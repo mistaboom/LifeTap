@@ -44,7 +44,8 @@ class GameTest {
             assertEquals(value, table.startingLife)
             assertTrue(table.players.all { it.life == value })
         }
-        assertEquals(table.start(), table.start().stepStartingLife(up = true))
+        val playing = table.start()
+        assertEquals(playing, playing.stepStartingLife(up = true))
     }
 
     @Test

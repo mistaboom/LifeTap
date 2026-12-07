@@ -11,11 +11,7 @@ fun Game.label(id: Int): String {
 }
 
 sealed interface Panel {
-    data object Menu : Panel
-
     data object Rematch : Panel
-
-    data object Help : Panel
 
     data object Disable : Panel
 

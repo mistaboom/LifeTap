@@ -35,13 +35,31 @@ class TableDialogTest {
     fun returningToSetupLeavesZeroLifePlayable() {
         val first = game.players.first()
         game = game.adjustLife(first.id, -40).start()
-        open(Panel.Menu)
+        val prior = game
+        open(Panel.Rematch)
         ui.onNodeWithText("Edit layout").performClick()
         ui.runOnIdle {
             assertNull(panel)
             assertEquals(false, game.playing)
             assertEquals(0, game.players.first().life)
+            assertEquals(prior, game.start())
             assertEquals(1, game.start().adjustLife(first.id, 1).players.first().life)
+        }
+    }
+
+    @Test
+    fun confirmingRestartResetsLifeAndRollsAgain() {
+        game = game.start().adjustLife(1, -10)
+        val prior = game
+        open(Panel.Rematch)
+        ui.runOnIdle { assertEquals(prior, game) }
+        ui.onNodeWithText("Start new game").performClick()
+        ui.runOnIdle {
+            assertNull(panel)
+            assertEquals(true, game.playing)
+            assertEquals(game.startingLife, game.players.first().life)
+            assertEquals(prior.openingRollNumber + 1, game.openingRollNumber)
+            assertEquals(game.players.size, game.openingRoll.size)
         }
     }
 
