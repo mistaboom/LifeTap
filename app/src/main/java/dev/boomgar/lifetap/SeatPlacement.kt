@@ -216,10 +216,9 @@ internal class SeatPlacement(
                 )
                 add(tool(Action.MORE))
             } else {
-                crowns.take(2).forEachIndexed { i, c ->
+                crowns.forEachIndexed { i, c ->
                     add(tool(Action.CROWN, c.id, if (crowns.size > 1) (i + 1).toString() else ""))
                 }
-                if (crowns.size > 2) add(tool(Action.COMMANDERS, caption = "+"))
             }
         }
         if (row.size <= 1) return listOf(Group(row))

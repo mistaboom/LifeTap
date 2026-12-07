@@ -184,6 +184,7 @@ data class Game(
 
     fun addCommander(id: Int): Game {
         val player = players.find { it.id == id } ?: return this
+        if (player.commanders.size >= MAX_COMMANDERS) return this
         if (player.commanders.isEmpty()) {
             return copy(
                 players =
@@ -269,6 +270,7 @@ data class Game(
     companion object {
         const val MIN_PLAYERS = 2
         const val MAX_PLAYERS = 6
+        const val MAX_COMMANDERS = 2
         val startingLifePresets = listOf(20, 25, 30, 40, 60)
         private val json = Json {
             ignoreUnknownKeys = true
@@ -298,7 +300,9 @@ data class Game(
             return Game(seats, angles, startingLife = startingLife)
         }
 
-        fun decode(text: String): Game {
+        fun decode(text: String): Game = decode(text) {}
+
+        internal fun decode(text: String, onCommanderMigration: (Game) -> Unit): Game {
             val game = json.decodeFromString<Game>(text)
             val seats = game.players
             require(seats.size in MIN_PLAYERS..MAX_PLAYERS)
@@ -313,7 +317,19 @@ data class Game(
                 require(rolls.all { it in 1..20 } && rolls.distinct().size == seats.size)
             }
             // Normalize older layouts only in setup. Never change seat colors mid-match.
-            return if (game.playing) game else game.edit()
+            val restored = if (game.playing) game else game.edit()
+            if (seats.none { it.commanders.size > MAX_COMMANDERS }) return restored
+
+            // Keep the first pair, their history and the original ID sequence. Preserve life
+            // exactly because past damage may have been recorded independently of life.
+            return restored
+                .copy(
+                    players =
+                        restored.players.map {
+                            it.copy(commanders = it.commanders.take(MAX_COMMANDERS))
+                        }
+                )
+                .also(onCommanderMigration)
         }
     }
 }

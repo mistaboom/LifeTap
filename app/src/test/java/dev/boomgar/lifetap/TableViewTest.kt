@@ -173,23 +173,53 @@ class TableViewTest {
     }
 
     @Test
-    fun extraPartnersCycleOnTheBoardAndDamageStaysSeparate() {
-        game = Game.create(3).addCommander(1).addCommander(1).start().dismissOpeningRoll()
-        val owner = game.players.first()
+    fun setupStopsAtTwoAndReenablesPlusWhenAPartnerIsRemoved() {
+        game = Game.create(3)
+        tap(at(Action.MORE))
+        val pair = game
+        assertEquals(listOf(2, 1, 1), game.players.map { it.commanders.size })
+        fun canAdd(): Boolean {
+            val table = layout()
+            val plus = table.seat(1).controls.single { it.action == Action.MORE }
+            val node =
+                requireNotNull(
+                    view.accessibilityNodeProvider.createAccessibilityNodeInfo(
+                        plus.virtualId(table.targets.indexOf(plus))
+                    )
+                )
+            assertEquals(node.isEnabled, node.isClickable)
+            return node.isEnabled
+        }
+        assertFalse(canAdd())
+        tap(at(Action.MORE))
         tap(at(Action.COMMANDERS))
-        tap(at(Action.CROWN))
+        assertEquals(pair, game)
+        assertNull(panel)
+        tap(at(Action.LESS))
+        assertEquals(1, game.players.first().commanders.size)
+        assertTrue(canAdd())
+        tap(at(Action.MORE))
+        assertEquals(2, game.players.first().commanders.size)
+    }
+
+    @Test
+    fun partnersAreBothOnTheBoardAndDamageStaysSeparate() {
+        game = Game.create(3).addCommander(1).start().dismissOpeningRoll()
+        val owner = game.players.first()
+        val crowns = layout().seat(1).controls.filter { it.action == Action.CROWN }
+        assertEquals(owner.commanders.map { it.id }, crowns.map { it.commander })
+        tap(crowns.last().at)
         settle()
-        val third = owner.commanders.last().id
+        val partner = owner.commanders.last().id
         val linked =
             TableLayout(
                 game,
                 412f,
                 916f,
-                damageCommander = third,
+                damageCommander = partner,
                 damageProgress = 1f,
-                partnerOffsets = mapOf(1 to 2),
             )
-        assertEquals(third, linked.damageSource?.commander)
+        assertEquals(partner, linked.damageSource?.commander)
         assertTrue(linked.seats.all { it.rotation == owner.rotation.toFloat() })
         assertTrue(linked.targets.none { it.action == Action.HUB })
         assertEquals(
@@ -207,7 +237,7 @@ class TableViewTest {
         tap(control(3, Action.DOWN))
         assertEquals(listOf(40, 31, 39), game.players.map { it.life })
         assertEquals(mapOf(2 to 9, 3 to 1), game.players.first().commanders.last().damage)
-        assertTrue(game.players.first().commanders.take(2).all { it.damage.isEmpty() })
+        assertTrue(game.players.first().commanders.first().damage.isEmpty())
         tap(linked.seats.first().number)
         settle()
         assertNull(panel)
@@ -568,6 +598,7 @@ class TableViewTest {
             )
         }
         val partners = Game.create(4).addCommander(1).addCommander(3).start().dismissOpeningRoll()
+        render("partners-setup", TableLayout(partners.edit(), 448f, 997f))
         val first = partners.players[0].commanders.first().id
         val second = partners.players[0].commanders.last().id
         val sample =
@@ -601,6 +632,7 @@ class TableViewTest {
         render("partners-dense", TableLayout(busy, 448f, 997f))
         val pixel = pixelTable()
         render("pixel-t-setup", TableLayout(pixel, 448f, 997f))
+        render("pixel-t-25", TableLayout(pixel.setStartingLife(25), 448f, 997f))
         render(
             "pixel-t-disable",
             TableLayout(pixel, 448f, 997f, outer = Action.DISABLE, outerProgress = 1f),

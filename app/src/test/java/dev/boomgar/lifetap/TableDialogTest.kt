@@ -6,8 +6,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.boomgar.lifetap.model.Game
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,20 +27,6 @@ class TableDialogTest {
                     key(route) { TableDialog(route, game, { game = it }, { panel = it }) }
                 }
             }
-        }
-    }
-
-    @Test
-    fun partnerPickerCanRemoveASpecificCommanderWithoutDisablingTheTable() {
-        val id = game.players.first().id
-        game = game.addCommander(id)
-        val partner = game.players.first().commanders.last()
-        open(Panel.Commanders(id))
-        ui.onNodeWithText("Remove commander 1").performClick()
-        ui.runOnIdle {
-            assertNull(panel)
-            assertEquals(listOf(partner), game.players.first().commanders)
-            assertTrue(game.players.all { it.commanders.size == 1 })
         }
     }
 

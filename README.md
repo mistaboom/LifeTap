@@ -4,27 +4,27 @@ An offline Android life counter for two to six people sharing a phone. Each play
 
 ## Set up a table
 
-- Use **+** and **−** on any life total to step through **20, 25, 30, 40, and 60** for the whole table. These buttons stay visible throughout setup.
+- Use **+** and **−** on any life total to step through **20, 25, 30, 40, and 60** for the whole table. These buttons stay visible throughout setup. Starting-life presets have no underline.
 - Tap the rotation arrow for a 45° turn. Drag the arrow around the number for 15° steps.
 - Drag a dividing line or its buttons to resize the slices. The line snaps into place. With two seats, the whole dividing line rotates together.
 - Every divider has the same **+** and **−** actions. Adding a player appends the next seat and theme color. Removing a player drops the last seat and color. The dividers rebalance and the remaining seats keep their manually chosen orientations.
 - Each number follows the center of its slice. The crown sits toward the hub and the counters toward the outer edge, along the line through the middle of the slice. They shift when needed to clear other controls, rounded corners, or the camera.
-- Use the buttons beside a crown to add or remove commanders. Partners belong to that seat. Tapping the last crown or its minus opens a confirmation ring. The green check removes all commanders, damage and tax for the table. The red × cancels.
+- Use the buttons beside a crown to add or remove commanders. Each seat can have up to two commanders under [rule 702.124g](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf#page=178). At two, **+** dims and **−** removes the second commander. Tapping the last crown or its minus opens a confirmation ring. The green check removes all commanders, damage and tax for the table. The red × cancels.
 - Tap **Start** to lock the layout and roll for first player. Each seat gets a different d20 value, facing that player without an underline. The highest roll gets a **FIRST** badge and an outline that follows the screen corners. Tap during the animation to reveal the result early. The result stays visible, even after reopening the app, until someone taps to dismiss it. That tap leaves life totals unchanged.
 
 ## Play
 
 Tap above your total to gain one life or below it to lose one. Directions follow your number’s orientation. Hold to change life by ten repeatedly. Starting life does not cap life gains. Zero and negative totals stay editable.
 
-Tap your crown to deal commander damage. The center button shrinks away. A straight line runs from your crown to the nearest visible crown in each other seat. The lines and linked life pills share your highlight color. Life totals and damage numbers turn toward you, and the tap directions follow them.
+Tap your crown to deal commander damage. The center button shrinks away. The other crowns fade away as a straight line extends from your selected crown to the edge of each receiving life pill. The lines and linked life pills share your highlight color. Life totals and damage numbers turn toward you, and the tap directions follow them.
 
 - Tap the lower half of a linked pill (**−**) to lower life and add one commander damage. Tap the upper half (**+**) to restore life and subtract damage, down to zero damage. Hold either direction for tens.
 - Tap your crown or your own slice to finish. Android Back also works. Everyone’s original orientation returns.
 - Damage totals sit beside the receiving player’s counters. Each circle matches the crown that dealt the damage. Positive totals stay visible during play. While a crown is selected, its circle also shows zero. Tapping a circle leaves life unchanged.
-- The second partner uses inverted colors. With more than two commanders, each circle also shows its commander number. Tap **+** beside the crowns to cycle through them.
+- The second partner uses inverted colors on both its crown and its damage circles.
 - Hold a crown during normal play to open its existing tax, cast and damage correction controls.
 
-During normal play, tap the stacked layers to add, pin, or adjust counters. The app saves the current table locally and keeps the screen awake while open.
+During normal play, tap the stacked layers to add, pin, or adjust counters. The app saves the current table locally and keeps the screen awake while open. For older saves with more than two commanders per seat, LifeTap keeps the first two and stores a local backup of the original save.
 
 Tap the center button to expand the radial menu. Totals and controls move aside as each ring opens. The selected icon stays bright and the other actions dim. The center **×** and Android Back close one ring at a time. Tap outside to close both.
 

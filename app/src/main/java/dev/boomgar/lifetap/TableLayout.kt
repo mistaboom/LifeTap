@@ -170,7 +170,6 @@ internal class TableLayout(
     val dieResult: DieResult? = null,
     val damageCommander: Int? = null,
     val damageProgress: Float = 0f,
-    val partnerOffsets: Map<Int, Int> = emptyMap(),
 ) {
     val menuProgress = if (game.playing) menuProgress.coerceIn(0f, 1f) else 0f
     val board: Board =
@@ -306,12 +305,9 @@ internal class TableLayout(
                     rowIds[i],
                 )
         }
-    val normalSeats = endpoints.mapIndexed { i, endpoint ->
-        val seat =
-            if (setupConfirmation) endpoint.at(this.outerProgress, 0f)
-            else endpoint.at(this.menuProgress, this.outerProgress)
-        val player = game.players[i]
-        seat.showPair(player, partnerOffsets[player.id] ?: 0)
+    val normalSeats = endpoints.map { endpoint ->
+        if (setupConfirmation) endpoint.at(this.outerProgress, 0f)
+        else endpoint.at(this.menuProgress, this.outerProgress)
     }
     val damageSource = damageCommander?.let { id ->
         normalSeats.firstNotNullOfOrNull { seat ->
@@ -319,27 +315,11 @@ internal class TableLayout(
         }
     }
 
-    // Damage belongs to a player. When that player has partners, one connection to the
-    // nearest visible crown represents the whole seat. Switching pages never changes damage.
-    val receivingCrowns =
-        damageSource
-            ?.let { source ->
-                normalSeats.mapIndexedNotNull { index, seat ->
-                    if (game.players[index].id == source.id) null
-                    else
-                        seat.controls
-                            .filter { it.action == Action.CROWN }
-                            .minByOrNull { (it.at - source.at).length() }
-                }
-            }
-            .orEmpty()
-
     val seats =
         if (damageSource == null) normalSeats
         else
             normalSeats.mapIndexed { i, seat ->
-                val receiving = receivingCrowns.find { it.id == game.players[i].id }
-                seat.linkTo(damageSource, board.sectors[i].polygon, receiving, damageProgress)
+                seat.linkTo(damageSource, board.sectors[i].polygon, damageProgress)
             }
     private val readouts = normalSeats.map { seat ->
         seat.controls.filter { it.action == Action.DAMAGE_TOTAL || it.action == Action.COUNTERS }
@@ -352,8 +332,16 @@ internal class TableLayout(
         else if (this.menuProgress == 1f || setupConfirmation) menuButtons + outerButtons + hub
         else seats.flatMap { it.controls } + dividers + hub
 
+    fun atCommanderLimit(t: Target) =
+        (t.action == Action.MORE || t.action == Action.COMMANDERS) &&
+            game.players.firstOrNull { it.id == t.id }?.commanders?.size == Game.MAX_COMMANDERS
+
     fun readOnly(t: Target) =
-        t.action == Action.DAMAGE_TOTAL || (damageSource != null && t.action == Action.COUNTERS)
+        t.action == Action.DAMAGE_TOTAL ||
+            (damageSource != null && t.action == Action.COUNTERS) ||
+            (t.action == Action.COMMANDERS && atCommanderLimit(t))
+
+    fun interactive(t: Target) = !readOnly(t) && !atCommanderLimit(t)
 
     private fun divider(i: Int): List<Target> {
         val v = board.ends[i] - board.center

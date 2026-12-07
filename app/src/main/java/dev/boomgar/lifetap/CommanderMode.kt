@@ -3,10 +3,7 @@ package dev.boomgar.lifetap
 import android.animation.ValueAnimator
 import android.view.View
 
-/**
- * Only damage and life are saved. Facing, partner pages and the bridge animation belong to the
- * view.
- */
+/** Selection and animation are temporary. The game stores life and damage totals. */
 internal class CommanderMode(private val host: View, private val changed: () -> Unit) {
     private var animator: ValueAnimator? = null
     var commander: Int? = null
@@ -17,16 +14,6 @@ internal class CommanderMode(private val host: View, private val changed: () -> 
 
     var active = false
         private set
-
-    var offsets: Map<Int, Int> = emptyMap()
-        private set
-
-    fun nextPair(id: Int, count: Int) {
-        if (count <= 2) return
-        val next = (offsets[id] ?: 0) + 2
-        offsets = offsets + (id to if (next >= count) 0 else next)
-        changed()
-    }
 
     fun open(id: Int) {
         commander = id
@@ -61,11 +48,10 @@ internal class CommanderMode(private val host: View, private val changed: () -> 
     }
 
     fun reset() {
-        if (commander == null && offsets.isEmpty()) return
+        if (commander == null) return
         animator?.cancel()
         animator = null
         active = false
-        offsets = emptyMap()
         frame(0f)
     }
 }

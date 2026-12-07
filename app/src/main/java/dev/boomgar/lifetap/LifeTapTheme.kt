@@ -79,7 +79,6 @@ internal object LifeTapTheme {
         const val damage = 20f
         const val delta = 23f
         const val partner = 14f
-        const val more = 24f
         const val counterKey = 15f
         const val counterValue = 20f
         const val start = 16f
@@ -127,8 +126,6 @@ internal object LifeTapTheme {
         const val selectedGap = 2f
         const val selectedStroke = 2f
         const val numberWidth = 29f
-        const val partnerIndexSize = 9f
-        const val indexedDamageSize = 16f
 
         /** A crown and every total it deals share one treatment, even on another seat's color. */
         data class Mark(val fill: Int, val ink: Int, val border: Int?)

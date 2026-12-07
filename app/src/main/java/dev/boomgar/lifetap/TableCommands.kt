@@ -61,7 +61,7 @@ internal class TableCommands(
                     feedback()
                 }
             }
-            Action.MORE -> change(game.addCommander(t.id))
+            Action.MORE -> if (!game.playing) change(game.addCommander(t.id))
             Action.LESS -> {
                 val seat = game.players.find { it.id == t.id } ?: return
                 if (!game.playing && seat.commanders.size > 1)
@@ -69,11 +69,7 @@ internal class TableCommands(
             }
             Action.COMMANDERS -> {
                 val seat = game.players.find { it.id == t.id } ?: return
-                when {
-                    game.playing -> Unit
-                    seat.commanders.size > 1 -> show(Panel.Commanders(t.id))
-                    seat.commanders.isEmpty() -> change(game.addCommander(t.id))
-                }
+                if (!game.playing && seat.commanders.isEmpty()) change(game.addCommander(t.id))
             }
             Action.CROWN -> if (held) show(Panel.CommanderInfo(t.id, t.commander))
             Action.COUNTERS -> show(Panel.Counters(t.id))

@@ -74,8 +74,7 @@ internal class TableView(
                 it.outerProgress == wheel.outerProgress &&
                 it.dieResult == wheel.dieResult &&
                 it.damageCommander == damage.commander &&
-                it.damageProgress == damage.progress &&
-                it.partnerOffsets == damage.offsets
+                it.damageProgress == damage.progress
         }
             ?: TableLayout(
                     game,
@@ -88,7 +87,6 @@ internal class TableView(
                     wheel.dieResult,
                     damage.commander,
                     damage.progress,
-                    damage.offsets,
                 )
                 .also { cached = it }
     }
@@ -173,7 +171,7 @@ internal class TableView(
             advanceRoll()
             return
         }
-        if (!wheel.enabled(t.action) || scene().readOnly(t)) return
+        if (!wheel.enabled(t.action) || !scene().interactive(t)) return
         if (damage.commander != null && !damage.active) return
         if (t.action in lifeActions && t.commander != (damage.commander ?: -1)) return
         when {
@@ -182,9 +180,6 @@ internal class TableView(
                 clearDeltas()
                 damage.open(t.commander)
                 tick()
-            }
-            t.action == Action.COMMANDERS && current().playing -> {
-                damage.nextPair(t.id, current().players.first { it.id == t.id }.commanders.size)
             }
             t.action == Action.HUB && wheel.outer == Action.DISABLE -> wheel.close()
             t.action == Action.HUB && current().playing -> wheel.toggle()
@@ -218,7 +213,7 @@ internal class TableView(
             else if (wheel.visible && (point - layout.board.center).length() > layout.outerRadius)
                 Target(Action.BACKGROUND, point, 0f)
             else layout.hit(point)
-        if (!wheel.enabled(t.action) || layout.readOnly(t)) return
+        if (!wheel.enabled(t.action) || !layout.interactive(t)) return
         if (
             presses.isNotEmpty() &&
                 (!layout.game.playing ||

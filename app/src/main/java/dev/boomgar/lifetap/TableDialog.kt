@@ -37,7 +37,6 @@ fun TableDialog(panel: Panel, game: Game, change: (Game) -> Unit, show: (Panel?)
                 verticalArrangement = Arrangement.spacedBy(LifeTapTheme.Dialog.rowGap),
             ) {
                 when (panel) {
-                    is Panel.Commanders -> CommanderList(game, seat(panel.id), ::finish, show)
                     is Panel.CommanderInfo ->
                         CommanderEditor(game, seat(panel.id), panel.commander, change, show)
                     is Panel.Damage -> DamageEditor(game, panel, ::finish)

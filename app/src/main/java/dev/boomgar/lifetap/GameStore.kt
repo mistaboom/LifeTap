@@ -10,7 +10,13 @@ internal class GameStore(private val preferences: SharedPreferences) {
     fun load(): Game? {
         val saved = preferences.getString("game", null) ?: return null
         return try {
-            Game.decode(saved)
+            Game.decode(saved) { migrated ->
+                // Archive the full original in the same write that replaces the active table.
+                preferences.edit {
+                    putString("beforeCommanderLimit", saved)
+                    putString("game", migrated.encode())
+                }
+            }
         } catch (invalid: IllegalArgumentException) {
             preferences.edit { putString("unreadable", saved) }
             Log.w("LifeTap", "Could not restore table", invalid)

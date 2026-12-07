@@ -12,12 +12,26 @@ internal data class ScorePill(
 ) {
     val corner = min(width, height) * TableMetrics.pillRoundness
 
+    private fun containsLocal(x: Float, y: Float) =
+        hypot(max(0f, abs(x) - width + corner), max(0f, abs(y) - height + corner)) <= corner
+
     fun contains(point: Pt): Boolean {
         val local = (point - center).rotate(-angle)
-        return hypot(
-            max(0f, abs(local.x) - width + corner),
-            max(0f, abs(local.y) - height + corner),
-        ) <= corner
+        return containsLocal(local.x, local.y)
+    }
+
+    /** The segment from the center to an outside crown crosses this convex pill exactly once. */
+    fun edgeToward(crown: Pt): Pt {
+        val ray = crown - center
+        val local = ray.rotate(-angle)
+        var inside = 0f
+        var outside = 1f
+        // Reuse the hit shape so the line ends flush with both straight sides and rounded ends.
+        repeat(16) {
+            val t = (inside + outside) / 2f
+            if (containsLocal(local.x * t, local.y * t)) inside = t else outside = t
+        }
+        return center + ray * inside
     }
 }
 

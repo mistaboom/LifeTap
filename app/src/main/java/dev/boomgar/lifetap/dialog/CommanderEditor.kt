@@ -15,28 +15,6 @@ private fun commanderLabel(p: Player, id: Int): String {
 }
 
 @Composable
-internal fun CommanderList(game: Game, p: Player, finish: (Game) -> Unit, show: (Panel) -> Unit) {
-    Heading(game.label(p.id))
-    p.commanders.forEachIndexed { index, c ->
-        val label = commanderLabel(p, c.id)
-        if (game.playing) {
-            Secondary("$label   ·   Tax +${c.tax}") {
-                show(Panel.CommanderInfo(p.id, c.id))
-            }
-        } else if (p.commanders.size > 1) {
-            Secondary("Remove " + label.lowercase()) {
-                finish(game.removeCommander(p.id, index))
-            }
-        }
-    }
-    if (!game.playing) {
-        Primary("Add commander") {
-            finish(game.addCommander(p.id))
-        }
-    }
-}
-
-@Composable
 internal fun CommanderEditor(
     game: Game,
     p: Player,

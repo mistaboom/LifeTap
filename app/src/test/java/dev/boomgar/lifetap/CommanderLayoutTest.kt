@@ -23,10 +23,9 @@ class CommanderLayoutTest {
                         damageProgress = 1f,
                     )
                 assertEquals(original.seats.map { it.number }, linked.normalSeats.map { it.number })
-                assertEquals(
-                    game.players.map { it.id }.filter { it != owner.id },
-                    linked.receivingCrowns.map { it.id },
-                )
+                assertEquals(n - 1, linked.scorePills.count { it != null })
+                val source = requireNotNull(linked.damageSource)
+                assertEquals(listOf(source), linked.targets.filter { it.action == Action.CROWN })
                 for ((index, seat) in linked.seats.withIndex()) {
                     assertEquals(owner.rotation.toFloat(), seat.rotation)
                     if (owner.id == game.players[index].id) {
@@ -35,8 +34,12 @@ class CommanderLayoutTest {
                         continue
                     }
                     val pill = requireNotNull(linked.scorePills[index])
-                    val crown = linked.receivingCrowns.single { it.id == game.players[index].id }
-                    assertFalse(pill.contains(crown.at))
+                    val edge = pill.edgeToward(source.at)
+                    val ray = source.at - pill.center
+                    val step = ray * (.1f / ray.length())
+                    assertTrue(pill.contains(edge - step))
+                    assertFalse(pill.contains(edge + step))
+                    assertEquals(0f, (edge - pill.center).rotate(-ray.angle()).y, .01f)
                     val tally =
                         linked.normalSeats[index].controls.single {
                             it.action == Action.DAMAGE_TOTAL
@@ -72,13 +75,9 @@ class CommanderLayoutTest {
                 .adjustCommanderLife(first, 2, -4)
                 .adjustCommanderLife(second, 2, -6)
         val linked = TableLayout(game, 448f, 997f, damageCommander = second, damageProgress = 1f)
-        val source = requireNotNull(linked.damageSource)
-        val choices = linked.normalSeats[1].controls.filter { it.action == Action.CROWN }
-        assertEquals(
-            choices.minBy { (it.at - source.at).length() },
-            linked.receivingCrowns.single { it.id == 2 },
-        )
-        assertEquals(2, linked.receivingCrowns.size)
+        assertEquals(second, linked.damageSource?.commander)
+        assertEquals(2, linked.scorePills.count { it != null })
+        assertEquals(1, linked.targets.count { it.action == Action.CROWN })
         fun ids(layout: TableLayout, id: Int) =
             layout.targets
                 .filter { it.action == Action.DAMAGE_TOTAL && it.id == id }

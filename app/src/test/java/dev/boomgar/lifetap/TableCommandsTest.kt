@@ -60,7 +60,7 @@ class TableCommandsTest {
     }
 
     @Test
-    fun crownTapEnablesAllConfirmsTheLastOrOpensThePartnerPicker() {
+    fun crownTapEnablesAllConfirmsTheLastAndShowsNoPickerAtTheLimit() {
         game = game.disableCommanders()
         val crown = layout().targets.first { it.action == Action.COMMANDERS }
         assertFalse(commands.needsDisableConfirmation(crown))
@@ -77,11 +77,12 @@ class TableCommandsTest {
         game = game.addCommander(crown.id)
         assertFalse(commands.needsDisableConfirmation(crown))
         commands.activate(crown)
-        assertEquals(Panel.Commanders(crown.id), panel)
+        assertNull(panel)
+        assertEquals(Game.MAX_COMMANDERS, game.players.first().commanders.size)
     }
 
     @Test
-    fun commanderListDuringPlayNeverOpensTheDisableWheel() {
+    fun staleSetupCrownDuringPlayNeverOpensTheDisableWheel() {
         val crown = layout().targets.first { it.action == Action.COMMANDERS }
         game = game.start().dismissOpeningRoll()
         assertFalse(commands.needsDisableConfirmation(crown))

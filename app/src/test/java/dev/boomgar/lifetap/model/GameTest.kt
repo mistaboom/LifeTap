@@ -182,16 +182,40 @@ class GameTest {
 
     @Test
     fun partnersAreLocalAndRemovingLastCommanderIsGlobal() {
-        val partners = game.addCommander(first.id).addCommander(first.id)
-        assertEquals(listOf(3, 1, 1, 1), partners.players.map { it.commanders.size })
-        val pair = partners.removeCommander(first.id, 1)
-        assertEquals(2, pair.players.first().commanders.size)
-        assertEquals(commander, pair.players.first().commanders.first().id)
-        val off = pair.removeCommander(second.id, 0).addPlayer()
+        val pair = game.addCommander(first.id)
+        assertEquals(listOf(2, 1, 1, 1), pair.players.map { it.commanders.size })
+        assertEquals(pair, pair.addCommander(first.id))
+        val single = pair.removeCommander(first.id, 1)
+        assertEquals(listOf(commander), single.players.first().commanders.map { it.id })
+        assertEquals(2, single.addCommander(first.id).players.first().commanders.size)
+        val off = single.removeCommander(second.id, 0).addPlayer()
         assertTrue(off.players.all { it.commanders.isEmpty() })
         val on = off.addCommander(first.id)
         assertTrue(on.players.all { it.commanders.size == 1 })
         assertEquals(5, on.players.map { it.commanders.single().id }.distinct().size)
+    }
+
+    @Test
+    fun olderSavesRetainTheFirstPairTheirHistoryAndCurrentLife() {
+        val legacy =
+            """{
+            "players":[
+                {"id":1,"color":0,"life":40,"commanders":[
+                    {"id":3,"casts":1,"damage":{"2":4}},
+                    {"id":5,"casts":2,"damage":{"2":6}},
+                    {"id":6,"casts":3,"damage":{"2":8}}]},
+                {"id":2,"color":1,"life":22,"commanders":[{"id":4}]}
+            ],"angles":[],"playing":true,"nextId":7
+        }"""
+        val restored = Game.decode(legacy)
+        assertEquals(
+            listOf(Commander(3, 1, mapOf(2 to 4)), Commander(5, 2, mapOf(2 to 6))),
+            restored.players.first().commanders,
+        )
+        assertEquals(22, restored.players.last().life)
+        assertEquals(restored, Game.decode(restored.encode()))
+        assertEquals(restored, restored.addCommander(1))
+        assertEquals(7, restored.edit().addCommander(2).players.last().commanders.last().id)
     }
 
     @Test

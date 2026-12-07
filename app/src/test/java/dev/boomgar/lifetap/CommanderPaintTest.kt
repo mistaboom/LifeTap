@@ -2,6 +2,7 @@ package dev.boomgar.lifetap
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.Game
@@ -15,18 +16,24 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CommanderPaintTest {
-    private fun layout(game: Game, source: Int? = null) =
+    private fun layout(
+        game: Game,
+        source: Int? = null,
+        progress: Float = if (source == null) 0f else 1f,
+    ) =
         TableLayout(
             game,
             448f,
             997f,
             damageCommander = source,
-            damageProgress = if (source == null) 0f else 1f,
+            damageProgress = progress,
         )
+
+    private val painter = TablePainter()
 
     private fun render(table: TableLayout) =
         Bitmap.createBitmap(448, 997, Bitmap.Config.ARGB_8888).also {
-            TablePainter().draw(Canvas(it), table, emptyMap())
+            painter.draw(Canvas(it), table, emptyMap())
         }
 
     private fun Bitmap.colors(center: Pt, radius: Float): Map<Int, Int> {
@@ -41,30 +48,32 @@ class CommanderPaintTest {
     }
 
     @Test
-    fun everyCrownConnectsDirectlyAndThePillMatchesItsLine() {
-        // The two neighboring crowns are off the hub diagonal. Routing through the hub
-        // would leave a gap along each of those straight connections.
+    fun straightConnectionsReachEachLifePillInItsHighlightColor() {
         val game = Game.create(4).start().dismissOpeningRoll()
         val owner = game.players.first()
         val table = layout(game, owner.commanders.single().id)
         val image = render(table)
         val source = requireNotNull(table.damageSource)
         val color = owner.tint.ink
-        assertEquals(3, table.receivingCrowns.size)
-        for (recipient in table.receivingCrowns) {
-            val chord = recipient.at - source.at
+        assertEquals(3, table.scorePills.filterNotNull().size)
+        for ((index, pill) in table.scorePills.withIndex()) {
+            if (pill == null) continue
+            // Sample the entire exposed segment. A bend through the hub, or a line
+            // that stops at the receiving crown, would miss points before the pill.
+            val chord = pill.center - source.at
             val unit = chord * (1f / chord.length())
-            val start = source.at + unit * source.radius
-            val end = recipient.at - unit * recipient.radius
-            for (part in listOf(.25f, .75f)) {
-                val point = start + (end - start) * part
+            var distance = source.radius + 6f
+            assertFalse(pill.contains(source.at + unit * distance))
+            while (distance < chord.length()) {
+                val point = source.at + unit * distance
+                if (pill.contains(point)) break
                 assertTrue(
-                    "Missing direct line to seat ${recipient.id}",
+                    "Missing direct line to seat $index at $point",
                     color in image.colors(point, 2f),
                 )
+                distance += 3f
             }
-            val seat = table.seat(recipient.id)
-            val fill = image.colors(seat.number, seat.size * .46f)
+            val fill = image.colors(pill.center, table.seats[index].size * .46f)
             assertEquals(
                 "Linked pill should use the line color",
                 color,
@@ -72,6 +81,36 @@ class CommanderPaintTest {
             )
         }
         image.recycle()
+    }
+
+    @Test
+    fun receivingCrownAndUnselectedPartnerFadeAndReturn() {
+        val game = Game.create(2).addCommander(1).start().dismissOpeningRoll()
+        val source = game.players.first().commanders.last().id
+        val normal = layout(game)
+        val before = render(normal)
+        val midway = render(layout(game, source, .15f))
+        val active = render(layout(game, source))
+        val restored = render(normal)
+        val fading = normal.targets.filter { it.action == Action.CROWN && it.commander != source }
+        assertEquals(2, fading.size)
+        for (crown in fading) {
+            val ink = game.players.first { it.id == crown.id }.tint.ink
+            // Both unselected crowns are filled with their owner's light color.
+            // Their average brightness falls as the darker board shows through.
+            fun brightness(image: Bitmap): Double {
+                val pixels = image.colors(crown.at, crown.radius * .8f)
+                return pixels.entries.sumOf { (c, n) ->
+                    n.toDouble() * (Color.red(c) + Color.green(c) + Color.blue(c))
+                } / pixels.values.sum()
+            }
+            assertTrue(ink in before.colors(crown.at, crown.radius * .8f))
+            assertTrue(brightness(before) > brightness(midway))
+            assertTrue(brightness(midway) > brightness(active))
+            assertFalse(ink in active.colors(crown.at, crown.radius * .8f))
+        }
+        assertTrue("Closing damage mode should restore both crowns", before.sameAs(restored))
+        listOf(before, midway, active, restored).forEach { it.recycle() }
     }
 
     @Test

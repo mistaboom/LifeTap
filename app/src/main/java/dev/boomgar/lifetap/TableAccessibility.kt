@@ -113,13 +113,15 @@ internal class TableAccessibility(
                     Action.PRESET_UP -> "Next starting life for everyone"
                     Action.PRESET_DOWN -> "Previous starting life for everyone"
                     Action.ROTATE -> "Rotate 45 degrees"
-                    Action.MORE -> "Add commander"
+                    Action.MORE ->
+                        if (layout.atCommanderLimit(t)) "Two commanders, maximum reached"
+                        else "Add commander"
                     Action.LESS ->
                         if (p?.commanders?.size == 1) "Remove all commanders"
                         else "Remove commander"
                     Action.COMMANDERS ->
                         when {
-                            game.playing -> "Show next commanders"
+                            layout.atCommanderLimit(t) -> "Two commanders"
                             p?.commanders?.size == 1 -> "Remove all commanders"
                             p?.commanders?.isEmpty() == true -> "Enable commanders for everyone"
                             else -> "Commanders"
@@ -145,7 +147,9 @@ internal class TableAccessibility(
                 }
         val readOnly = layout.readOnly(t)
         node.className = if (readOnly) "android.widget.TextView" else "android.widget.Button"
-        node.isEnabled = motion.wheel.enabled(t.action)
+        node.isEnabled =
+            motion.wheel.enabled(t.action) &&
+                !(t.action == Action.MORE && layout.atCommanderLimit(t))
         node.isSelected = t.action == motion.wheel.outer || t == source
         node.isClickable = node.isEnabled && !readOnly
         if (node.isClickable) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
@@ -180,7 +184,7 @@ internal class TableAccessibility(
                 action != AccessibilityNodeInfo.ACTION_LONG_CLICK
         )
             return false
-        if (!visible(t) || !motion.wheel.enabled(t.action) || scene().readOnly(t)) return false
+        if (!visible(t) || !motion.wheel.enabled(t.action) || !scene().interactive(t)) return false
         activate(t, action == AccessibilityNodeInfo.ACTION_LONG_CLICK)
         sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
         return true

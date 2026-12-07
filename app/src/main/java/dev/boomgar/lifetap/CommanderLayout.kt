@@ -2,30 +2,12 @@ package dev.boomgar.lifetap
 
 import dev.boomgar.lifetap.TableMetrics as M
 import dev.boomgar.lifetap.geometry.*
-import dev.boomgar.lifetap.model.Player
 import kotlin.math.*
-
-/** Cycle additional partners through the same two crown positions without moving the board. */
-internal fun SeatLayout.showPair(player: Player, offset: Int): SeatLayout {
-    if (offset == 0 || player.commanders.size <= 2) return this
-    var index = offset
-    return copy(
-        controls =
-            controls.map { t ->
-                if (t.action != Action.CROWN) t
-                else {
-                    val i = index++ % player.commanders.size
-                    t.copy(commander = player.commanders[i].id, caption = (i + 1).toString())
-                }
-            }
-    )
-}
 
 /** Turn the actual tap targets with the digits. Never change the saved seat orientation. */
 internal fun SeatLayout.linkTo(
     source: Target,
     polygon: List<Pt>,
-    receiving: Target?,
     progress: Float,
 ): SeatLayout {
     val signs = controls.filter { it.action == Action.UP || it.action == Action.DOWN }
@@ -46,15 +28,10 @@ internal fun SeatLayout.linkTo(
         val clearance = abs(normal.dot(number - a)) - M.edgeMargin / 2f
         scale = min(scale, clearance / (M.scoreHalfWidth + spine * abs(normal.dot(axis))))
     }
-    // The receiving crown and the counter row stay in place while the pill turns.
+    // Only the counter row stays in place while the pill turns.
     // Bound its projection toward each visible circle, including the wider pinned counter.
     for (tool in controls) {
-        if (
-            tool != receiving &&
-                tool.action != Action.COUNTERS &&
-                tool.action != Action.DAMAGE_TOTAL
-        )
-            continue
+        if (tool.action != Action.COUNTERS && tool.action != Action.DAMAGE_TOTAL) continue
         val ray = tool.at - number
         val distance = ray.length()
         if (distance <= 0f) continue

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Path
+import dev.boomgar.lifetap.model.Game
 import java.io.File
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -70,31 +71,43 @@ class RoundedOutlineTest {
         }
     }
 
+    // The bottom seat is upright. An underline adds a separate horizontal band of ink.
+    private fun bands(layout: TableLayout, roll: RollFrame?, ink: Int): Int {
+        val seat = layout.seats.last()
+        val image = Bitmap.createBitmap(448, 997, Bitmap.Config.ARGB_8888)
+        painter.draw(Canvas(image), layout, emptyMap(), roll)
+        val x = seat.number.x.roundToInt()
+        val y = seat.number.y.roundToInt()
+        // Stop above the FIRST badge, which begins at 0.51 times the text size.
+        val half = (seat.size * .49f).roundToInt()
+        val rows =
+            (y - half..y + half).map { row ->
+                (x - half..x + half).any { col -> image.getPixel(col, row) == ink }
+            }
+        image.recycle()
+        return rows.zipWithNext().count { (a, b) -> !a && b }
+    }
+
+    @Test
+    fun setupLeavesTwentyFiveUnmarkedAndPlayRestoresItsUnderline() {
+        val setup = Game.create(2, startingLife = 25)
+        val ink = setup.players.last().tint.ink
+        assertEquals(1, bands(TableLayout(setup, 448f, 997f), null, ink))
+        assertEquals(
+            2,
+            bands(TableLayout(setup.start().dismissOpeningRoll(), 448f, 997f), null, ink),
+        )
+    }
+
     @Test
     fun sixHasASeparateUnderlineOnlyDuringOrdinaryPlay() {
-        val playing =
-            dev.boomgar.lifetap.model.Game.create(2, startingLife = 6).copy(playing = true)
+        val playing = Game.create(2, startingLife = 6).copy(playing = true)
         val layout = TableLayout(playing, 448f, 997f)
-        val seat = layout.seats.last() // Upright, so the underline is a separate horizontal band.
-        fun bands(roll: RollFrame?, ink: Int): Int {
-            val image = Bitmap.createBitmap(448, 997, Bitmap.Config.ARGB_8888)
-            painter.draw(Canvas(image), layout, emptyMap(), roll)
-            val x = seat.number.x.roundToInt()
-            val y = seat.number.y.roundToInt()
-            // Stop above the FIRST badge, which begins at 0.51 times the text size.
-            val half = (seat.size * .49f).roundToInt()
-            val rows =
-                (y - half..y + half).map { row ->
-                    (x - half..x + half).any { col -> image.getPixel(col, row) == ink }
-                }
-            image.recycle()
-            return rows.zipWithNext().count { (a, b) -> !a && b }
-        }
         val ink = playing.players.last().tint.ink
         val values = mapOf(1 to 3, 2 to 6)
-        assertEquals(2, bands(null, ink))
-        assertEquals(1, bands(RollFrame(values, null), ink))
-        assertEquals(1, bands(RollFrame(values, 2), LifeTapTheme.Board.ivory))
+        assertEquals(2, bands(layout, null, ink))
+        assertEquals(1, bands(layout, RollFrame(values, null), ink))
+        assertEquals(1, bands(layout, RollFrame(values, 2), LifeTapTheme.Board.ivory))
     }
 
     @Test

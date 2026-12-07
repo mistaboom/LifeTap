@@ -93,8 +93,10 @@ internal class TablePainter {
         }
         if (source != null && highlight != null && roll == null) {
             canvas.dividingLines(layout)
-            for (recipient in layout.receivingCrowns) {
-                val end = source.at + (recipient.at - source.at) * progress
+            for (pill in layout.scorePills) {
+                if (pill == null) continue
+                val edge = pill.edgeToward(source.at)
+                val end = source.at + (edge - source.at) * progress
                 canvas.drawLine(
                     source.at.x,
                     source.at.y,
@@ -133,18 +135,16 @@ internal class TablePainter {
                         seat.size,
                         Type.scoreWidth * scale,
                         scoreInk,
+                        markOrientation = layout.game.playing,
                     )
                 }
                 val delta = deltas[p.id] ?: 0
                 if (source == null) canvas.controls(layout, seat, p, delta)
                 else {
                     val normal = layout.normalSeats[i]
-                    val keep =
-                        if (receiving) layout.receivingCrowns.firstOrNull { it.id == p.id }
-                        else source
                     val (visible, leaving) =
                         normal.controls.partition {
-                            it == keep ||
+                            it == source ||
                                 it.action == Action.COUNTERS ||
                                 it.action == Action.DAMAGE_TOTAL
                         }
@@ -216,19 +216,7 @@ internal class TablePainter {
             return
         }
         val amount = (display.commander.damage[target.id] ?: 0).toString()
-        if (display.owner.commanders.size > 2) {
-            // More than two partners can share a polarity. Match the index on their crown.
-            label(
-                "#${display.number}",
-                0f,
-                -9f,
-                Damage.partnerIndexSize,
-                Damage.numberWidth,
-                mark.ink,
-                markOrientation = false,
-            )
-            label(amount, 0f, 4f, Damage.indexedDamageSize, Damage.numberWidth, mark.ink)
-        } else label(amount, 0f, 0f, Type.damage, Damage.numberWidth, mark.ink)
+        label(amount, 0f, 0f, Type.damage, Damage.numberWidth, mark.ink)
     }
 
     /** Draw one surface per group so the translucent fill never doubles at a button seam. */
@@ -308,7 +296,8 @@ internal class TablePainter {
                         sign(
                             t.action == Action.MORE,
                             Style.commanderSignRadius,
-                            ink,
+                            if (layout.atCommanderLimit(t)) faded(ink, Dial.inactiveOpacity)
+                            else ink,
                             Style.iconStroke,
                         )
                     Action.CROWN,
@@ -319,7 +308,6 @@ internal class TablePainter {
                             if (t == layout.damageSource) layout.damageProgress else 0f,
                         )
                     Action.COMMANDERS -> {
-                        if (playing) pill(Pill.radius, Pill.radius)
                         val color =
                             if (player.commanders.isEmpty()) faded(ink, Style.disabledCrownOpacity)
                             else ink
@@ -334,7 +322,6 @@ internal class TablePainter {
 
     private fun Canvas.crownLabel(caption: String, color: Int) {
         if (caption.isEmpty()) crown(color)
-        else if (caption == "+") label("+", 0f, 0f, Type.more, 28f, color)
         else {
             at(Pt(-5f, 0f), scale = .77f) { crown(color) }
             label(caption, 9f, 1f, Type.partner, 12f, color)
