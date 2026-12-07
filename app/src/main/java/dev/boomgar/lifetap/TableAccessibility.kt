@@ -148,9 +148,11 @@ internal class TableAccessibility(
                     Action.THEMES -> "Choose theme. Current theme, ${layout.theme.name}"
                     Action.PICK_THEME -> {
                         val sample = LifeTapTheme.byId(t.key)
-                        sample.name +
-                            " theme. Seat colors in order, " +
-                            sample.palette.joinToString { it.label }
+                        if (sample.monochrome) "Blackout theme. White on black with lettered crowns"
+                        else
+                            sample.name +
+                                " theme. Seat colors in order, " +
+                                sample.palette.joinToString { it.label }
                     }
                     Action.PENCIL -> "Edit layout"
                     Action.RESTART -> "Restart game"

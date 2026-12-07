@@ -27,6 +27,20 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
     protected val bounds = Rect()
     protected val path = Path()
 
+    /**
+     * The same letter travels from a Blackout crown to each recipient's damage flag. Inverting the
+     * second partner still distinguishes the two commanders at one seat.
+     */
+    protected fun Canvas.commanderSymbol(
+        source: CommanderDisplay,
+        color: Int,
+        caption: String = "",
+    ) {
+        if (!theme.monochrome) return crownLabel(caption, color)
+        at(Pt(0f, -8f), scale = .63f) { crown(color) }
+        label(theme.tint(source.owner).label, 0f, 6f, Type.seatLetter, 19f, color)
+    }
+
     protected fun Canvas.crownLabel(caption: String, color: Int) {
         if (caption.isEmpty()) crown(color)
         else {
@@ -145,13 +159,22 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
         limit: Float,
         color: Int,
         markOrientation: Boolean = false,
+        glow: Boolean = false,
     ) {
         type.color = color
         type.textSize = size
         val measured = type.measureText(text)
         if (measured > limit) type.textSize = size * limit / measured
         type.getTextBounds(text, 0, text.length, bounds)
+        if (glow)
+            type.setShadowLayer(
+                type.textSize * Type.glowRadius,
+                0f,
+                0f,
+                faded(color, Type.glowOpacity),
+            )
         drawText(text, x, y - bounds.exactCenterY(), type)
+        if (glow) type.clearShadowLayer()
         if (markOrientation && needsOrientationMark(text)) {
             val weight = (type.textSize * Type.underlineWeight).coerceAtLeast(Type.minimumUnderline)
             val bottom = y + bounds.height() / 2f + type.textSize * Type.underlineGap + weight / 2f

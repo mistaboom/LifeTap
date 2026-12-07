@@ -66,12 +66,28 @@ class ThemePaintTest {
     }
 
     @Test
-    fun renderSixSeatComparison() {
-        val themes = LifeTapTheme.themes
-        val game = Game.create(6).start().dismissOpeningRoll()
+    fun renderThemeComparisons() {
+        compare("themes", Game.create(6).start().dismissOpeningRoll(), LifeTapTheme.themes)
+        val setup = Game.create(4).addCommander(1)
+        val (first, partner) = setup.players.first().commanders
+        val game =
+            setup
+                .start()
+                .dismissOpeningRoll()
+                .dealDamage(first.id, 2, 7)
+                .dealDamage(partner.id, 3, 4)
+                .setCounter(4, "Poison", 2)
+        compare(
+            "theme-trio",
+            game,
+            listOf("cyberpunk", "solar", "blackout").map(LifeTapTheme::byId),
+        )
+    }
+
+    private fun compare(name: String, game: Game, themes: List<TableTheme>) {
         val gap = 24f
         val title = 82f
-        val columns = 4
+        val columns = minOf(4, themes.size)
         val rows = (themes.size + columns - 1) / columns
         val image =
             Bitmap.createBitmap(
@@ -108,7 +124,7 @@ class ThemePaintTest {
                 )
             }
         }
-        File(dir, "themes.png").outputStream().use {
+        File(dir, "$name.png").outputStream().use {
             image.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         image.recycle()

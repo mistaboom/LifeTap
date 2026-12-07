@@ -70,7 +70,7 @@ class RestoreTest {
         clock.idleFor(400, TimeUnit.MILLISECONDS)
         tap(view, picker.menuButtons.single { it.action == Action.THEMES }.at)
         clock.idleFor(400, TimeUnit.MILLISECONDS)
-        for (id in listOf("paper", "blackout")) {
+        for (id in listOf("cyberpunk", "blackout")) {
             tap(view, picker.outerButtons.single { it.key == id }.at)
             clock.idleFor(400, TimeUnit.MILLISECONDS)
             assertEquals(id, view.theme.id)

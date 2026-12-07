@@ -13,8 +13,10 @@ class ThemeTest {
         assertEquals("ice", LifeTapTheme.byId("arcade").id)
         assertEquals("ice", LifeTapTheme.byId("tide").id)
         assertEquals("fire", LifeTapTheme.byId("ember").id)
-        assertEquals("fresco", LifeTapTheme.byId("sorbet").id)
-        assertEquals("paper", LifeTapTheme.byId("paper").id)
+        for (retired in listOf("sorbet", "fresco", "paper")) {
+            assertTrue(LifeTapTheme.themes.none { it.id == retired })
+            assertEquals("grove", LifeTapTheme.byId(retired).id)
+        }
         assertEquals("blackout", LifeTapTheme.byId("blackout").id)
     }
 
@@ -25,7 +27,8 @@ class ThemeTest {
         for (theme in themes) {
             assertEquals(theme, LifeTapTheme.byId(theme.id))
             assertEquals(Game.MAX_PLAYERS, theme.palette.size)
-            assertEquals(Game.MAX_PLAYERS, theme.palette.map { it.ink }.distinct().size)
+            val identifiers = theme.palette.map { if (theme.monochrome) it.label else it.ink }
+            assertEquals(Game.MAX_PLAYERS, identifiers.distinct().size)
             var game = Game.create(Game.MIN_PLAYERS)
             fun checkSeats() {
                 assertEquals(theme.palette.take(game.players.size), game.players.map(theme::tint))
@@ -45,9 +48,12 @@ class ThemeTest {
     @Test
     fun blackoutLeavesTheEntireSeatBackgroundPureBlack() {
         val blackout = LifeTapTheme.themes.single { it.id == "blackout" }
+        assertTrue(blackout.monochrome)
+        assertEquals(listOf("A", "B", "C", "D", "E", "F"), blackout.palette.map { it.label })
         for (tint in blackout.palette) {
             assertEquals(0xff000000.toInt(), tint.light)
             assertEquals(0xff000000.toInt(), tint.dark)
+            assertEquals(0xffffffff.toInt(), tint.ink)
         }
     }
 

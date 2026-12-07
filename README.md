@@ -9,7 +9,7 @@ An offline Android life counter for two to six people sharing a phone. Each play
 - Drag a dividing line or its buttons to resize the slices. The line snaps into place. With two seats, the whole dividing line rotates together.
 - Every divider has the same **+** and **−** actions. Adding a player appends the next seat and theme color. Removing a player drops the last seat and color. The dividers rebalance and the remaining seats keep their manually chosen orientations.
 - Each number follows the center of its slice. The crown sits toward the hub and the counters toward the outer edge, along the line through the middle of the slice. They shift when needed to clear other controls, rounded corners, or the camera.
-- Use the buttons beside a crown to add or remove commanders. Each seat can have up to two commanders under [rule 702.124g](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf#page=178). At two, **+** dims and **−** removes the second commander. Tapping the last crown or its minus opens a confirmation ring. The green check removes all commanders, damage and tax for the table. The red × cancels.
+- Use the buttons beside a crown to add or remove commanders. Each seat can have up to two commanders under [rule 702.124g](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf#page=178). At two, **+** dims and **−** removes the second commander. Tapping the last crown or its minus opens a confirmation ring. The check removes all commanders, damage and tax for the table. The × cancels.
 - Tap **Start** to lock the layout and roll for first player. Each seat gets a different d20 value, facing that player. The highest roll gets a **FIRST** badge and an outline that follows the screen corners. Tap during the animation to reveal the result early. The result stays visible, even after reopening the app, until someone taps to dismiss it. That tap leaves life totals unchanged.
 
 ## Play
@@ -27,7 +27,7 @@ Tap your crown to deal commander damage. The center button shrinks away. The oth
 
 ## Counters
 
-- Tap the stacked layers during setup or play. The inner ring faces your seat, with poison at the top and four other common symbols around it. The outer ring holds the remaining symbols and **Aa** for custom names. Tap a symbol to add one and close the ring, or use **Aa** to spell a name and confirm with the green check.
+- Tap the stacked layers during setup or play. The inner ring faces your seat, with poison at the top and four other common symbols around it. The outer ring holds the remaining symbols and **Aa** for custom names. Tap a symbol to add one and close the ring, or use **Aa** to spell a name and confirm with the check.
 - Every counter has its own flag. Tap the icon or number to slide the number into the center. Tap **+** above it or **−** below it, relative to your seat. Hold for tens. Decreasing to zero removes the flag.
 - Tap the center number, tap outside the ring, or use Android Back to finish. The number slides back to its icon.
 - Adding flags leaves life totals, crowns and the stack button in place. Flags wrap or shrink to fit the available space. Only opening a central ring moves the surrounding controls.
@@ -43,7 +43,7 @@ Tap the center button to expand the radial menu. The center stays the same size 
 - **Pencil** discards game progress and returns to the configured layout, starting life, partners and starting counters. Start rolls again, even with the same seats. Older saves lack the original counter configuration, so editing those games keeps their current counter types at zero.
 - **Paintbrush** opens the theme picker. You can also hold **Start** during setup to choose a theme before the first roll.
 
-Restart and Pencil both ask for confirmation on the outer ring. Tap the green check to proceed or the red × to cancel.
+Restart and Pencil both ask for confirmation on the outer ring. Tap the check to proceed or the × to cancel. They are green and red in the color themes, and white and gray in Blackout.
 
 ## Themes
 
@@ -58,11 +58,13 @@ Tap any sample to apply it immediately. The picker stays open so you can compare
 | Grove | Pale leaf greens with moss, fern, and eucalyptus inks. |
 | Dusk | Violet, plum, and rose with soft pink and lilac lettering. |
 | Harbor | A split-complementary palette of petrol blue, rose clay, and sand. |
-| Fresco | A muted triad of clay, sage, and cornflower. |
-| Paper | Warm parchment with subtle changes in tone and distinct writing inks. |
-| Blackout | Pure black seat backgrounds with bright mint, cyan, blue, and lilac numbers. Designed to keep most OLED pixels off. |
+| Cyberpunk | Glowing neon totals on deep violet backgrounds, starting with cyan and hot pink. |
+| Solar | Sunflower yellow, orange, and coral with dark lettering. |
+| Blackout | White totals on pure black, with gray dividers and controls. The palette picker still shows each theme in its own colors. |
 
-When upgrading from 0.11, Arcade and Tide become Ice, Ember becomes Fire, and Sorbet becomes Fresco. Paper and Blackout keep their names and use the revised colors.
+In Blackout, each seat gets a letter from A through F. Match the letter on a damage flag to the source crown. The second partner uses the same letter with the crown colors inverted.
+
+Saved selections of Paper, Fresco, or Sorbet now open in Grove. Arcade and Tide open in Ice, and Ember opens in Fire.
 
 ## Build
 

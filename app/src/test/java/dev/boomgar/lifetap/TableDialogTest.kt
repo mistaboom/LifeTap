@@ -1,6 +1,9 @@
 package dev.boomgar.lifetap
 
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.boomgar.lifetap.model.Game
@@ -26,6 +29,44 @@ class TableDialogTest {
                 panel?.let { route ->
                     key(route) { TableDialog(route, game, { game = it }, { panel = it }) }
                 }
+            }
+        }
+    }
+
+    @Test
+    fun blackoutEditorsKeepTextSelectionAndMaterialSurfacesNeutral() {
+        var editorColors = emptyList<Color>()
+        ui.setContent {
+            LifeTapTheme(LifeTapTheme.byId("blackout")) {
+                val selection = LocalTextSelectionColors.current
+                val scheme = MaterialTheme.colorScheme
+                SideEffect {
+                    editorColors =
+                        listOf(
+                            selection.handleColor,
+                            selection.backgroundColor,
+                            scheme.primary,
+                            scheme.primaryFixedDim,
+                            scheme.secondaryContainer,
+                            scheme.tertiary,
+                            scheme.error,
+                            scheme.errorContainer,
+                            scheme.outline,
+                            scheme.surface,
+                            scheme.surfaceContainer,
+                            scheme.surfaceContainerHigh,
+                            scheme.surfaceContainerHighest,
+                            scheme.onSurface,
+                            scheme.inverseSurface,
+                        )
+                }
+            }
+        }
+        ui.runOnIdle {
+            check(editorColors.isNotEmpty())
+            for (color in editorColors) {
+                assertEquals(color.toString(), color.red, color.green, .001f)
+                assertEquals(color.toString(), color.green, color.blue, .001f)
             }
         }
     }

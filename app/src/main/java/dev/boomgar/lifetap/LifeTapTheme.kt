@@ -22,7 +22,9 @@ internal object LifeTapTheme {
                 "arcade",
                 "tide" -> "ice"
                 "ember" -> "fire"
-                "sorbet" -> "fresco"
+                "sorbet",
+                "fresco",
+                "paper" -> "grove"
                 else -> id
             }
         return themes.firstOrNull { it.id == current } ?: default
@@ -47,8 +49,11 @@ internal object LifeTapTheme {
 
     object Text {
         val face: Typeface by lazy { Typeface.create(Typeface.DEFAULT, 600, false) }
+        const val glowRadius = .085f
+        const val glowOpacity = 135
         const val delta = 23f
         const val partner = 14f
+        const val seatLetter = 18f
         const val counterKey = 15f
         const val start = 16f
         const val first = 18f

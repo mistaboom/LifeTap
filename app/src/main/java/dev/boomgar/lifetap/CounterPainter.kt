@@ -33,7 +33,8 @@ internal class CounterPainter(theme: TableTheme) : BoardDrawing(theme) {
             val border = r * Counter.borderFraction
             mark.border?.let { drawCircle(-x, 0f, r - border / 2f, stroke(border, it)) }
             at(Pt(-x, 0f), scale = r / TableMetrics.controlRadius) {
-                if (damage == null) CounterIcons.draw(this, t.key, mark.ink) else crown(mark.ink)
+                if (damage == null) CounterIcons.draw(this, t.key, mark.ink)
+                else commanderSymbol(damage, mark.ink)
             }
             if (!selected) {
                 val value =

@@ -11,8 +11,6 @@ private fun opaque(rgb: Int) = rgb or 0xff000000.toInt()
 private fun seat(label: String, center: Int, edge: Int, ink: Int) =
     Tint(label, opaque(center), opaque(edge), opaque(ink))
 
-private fun black(label: String, ink: Int) = seat(label, 0, 0, ink)
-
 /** Stable IDs live in preferences. Seat slots stay in the game, independent of appearance. */
 internal class TableTheme(
     val id: String,
@@ -25,6 +23,8 @@ internal class TableTheme(
     divider: Int = base,
     val pill: Int = (base and 0xffffff) or 0x41000000,
     flagFill: Int = base,
+    val monochrome: Boolean = false,
+    val glow: Boolean = false,
 ) {
     init {
         require(palette.size == Game.MAX_PLAYERS)
@@ -35,8 +35,18 @@ internal class TableTheme(
     val ink = opaque(ink)
     val divider = opaque(divider)
     val flagFill = opaque(flagFill)
-    val confirmInk = opaque(if (light) 0x00653B else 0x72F4A5)
-    val cancelInk = opaque(if (light) 0xB01734 else 0xFF888A)
+    val confirmInk =
+        when {
+            monochrome -> this.ink
+            light -> opaque(0x00653B)
+            else -> opaque(0x72F4A5)
+        }
+    val cancelInk =
+        when {
+            monochrome -> opaque(0xCCCCCC)
+            light -> opaque(0xB01734)
+            else -> opaque(0xFF888A)
+        }
     val resultFill = palette.first().ink
 
     private fun inkWithAlpha(alpha: Int) = (ink and 0xffffff) or (alpha shl 24)
@@ -51,7 +61,8 @@ internal class TableTheme(
 
     fun label(game: Game, id: Int): String {
         val index = game.players.indexOfFirst { it.id == id }
-        return tint(game.players[index]).label + " · " + (index + 1)
+        val label = tint(game.players[index]).label
+        return if (monochrome) "Seat $label" else label + " · " + (index + 1)
     }
 }
 
@@ -154,66 +165,59 @@ internal val tableThemes =
                 ),
             divider = 0x10191F,
         ),
-        // Muted triad. Clay, sage and cornflower are 120 degrees apart in OKLCH.
+        // A shared midnight violet ground ties the neon signs together.
         TableTheme(
-            "fresco",
-            "Fresco",
-            light = true,
-            base = 0xF9F5EA,
-            ring = 0xEBE6DB,
-            ink = 0x342F2C,
+            "cyberpunk",
+            "Cyberpunk",
+            light = false,
+            base = 0x090618,
+            ring = 0x1B1038,
+            ink = 0xF4EDFF,
             palette =
                 listOf(
-                    seat("Clay", 0xFACFC9, 0xEBBEB8, 0x813A32),
-                    seat("Sage", 0xC3DCC6, 0xB2CCB5, 0x234328),
-                    seat("Cornflower", 0xCFDAF6, 0xBFCAE7, 0x3B4D81),
-                    seat("Umber", 0xECB9B2, 0xDDA9A1, 0x542620),
-                    seat("Laurel", 0xDBEEDD, 0xCADECC, 0x39603F),
-                    seat("Slate", 0xB9C4DF, 0xA8B4D0, 0x212A44),
+                    seat("Neon cyan", 0x05354D, 0x090C27, 0x00FFF0),
+                    seat("Hot pink", 0x4A0B40, 0x190725, 0xFF43BF),
+                    seat("Voltage", 0x342237, 0x150D25, 0xFFF532),
+                    seat("Ultraviolet", 0x321161, 0x10092A, 0xBD7BFF),
+                    seat("Laser coral", 0x490F32, 0x1D0720, 0xFF6759),
+                    seat("Electric blue", 0x101E61, 0x070B2A, 0x49ACFF),
                 ),
-            divider = 0xA59D93,
-            pill = 0x50FFFFFF,
+            divider = 0x603A97,
+            pill = 0x70050214,
+            glow = true,
         ),
-        // Warm paper throughout. Muted writing inks and small shifts in paper tone distinguish
-        // seats.
+        // Strong daylight colors with dark inks, from lemon yellow through apricot to copper.
         TableTheme(
-            "paper",
-            "Paper",
+            "solar",
+            "Solar",
             light = true,
-            base = 0xFFFAEE,
-            ring = 0xF1EADB,
-            ink = 0x332E27,
+            base = 0xFFF2AB,
+            ring = 0xFFD561,
+            ink = 0x291705,
             palette =
                 listOf(
-                    seat("Blue black", 0xF8F1E3, 0xE8E1D2, 0x1E3645),
-                    seat("Sepia", 0xF6E5D3, 0xE6D4C2, 0x6C402A),
-                    seat("Olive", 0xF0ECD5, 0xE0DBC4, 0x444524),
-                    seat("Burgundy", 0xFCEFE5, 0xECDED4, 0x5C2C34),
-                    seat("Ochre", 0xF4E6CA, 0xE4D6B8, 0x785214),
-                    seat("Pine", 0xF0EFE0, 0xE0DFCF, 0x295D51),
+                    seat("Sunflower", 0xFFDF31, 0xFFC323, 0x2B2204),
+                    seat("Persimmon", 0xFF9652, 0xFF7539, 0x501108),
+                    seat("Lemon", 0xFFF88B, 0xFFE54D, 0x574000),
+                    seat("Marigold", 0xFFB827, 0xFF9716, 0x542A01),
+                    seat("Coral", 0xFF8B6C, 0xF9674A, 0x350E24),
+                    seat("Honey", 0xFFCC65, 0xFFAE4A, 0x64350E),
                 ),
-            divider = 0xAAA18E,
-            pill = 0x50FFFFFF,
+            divider = 0x8F4E12,
+            pill = 0x38FFFFD8,
         ),
-        // Pure black with an arc of luminous mint, blue and violet inks.
+        // Seat letters on crowns carry the source identity in place of color.
         TableTheme(
             "blackout",
             "Blackout",
             light = false,
             base = 0x000000,
-            ring = 0x101215,
-            ink = 0xF0FAFF,
-            palette =
-                listOf(
-                    black("Aqua", 0x41F7F6),
-                    black("Cornflower", 0x7DAEFF),
-                    black("Lilac", 0xD8C6FF),
-                    black("Ice", 0xE3F5FF),
-                    black("Mint", 0x65E0A5),
-                    black("Sky", 0x4CCEFE),
-                ),
-            divider = 0x565F66,
-            pill = opaque(0x101215),
-            flagFill = 0x181C20,
+            ring = 0x141414,
+            ink = 0xFFFFFF,
+            palette = ('A'..'F').map { seat(it.toString(), 0, 0, 0xFFFFFF) },
+            divider = 0x606060,
+            pill = opaque(0x141414),
+            flagFill = 0x202020,
+            monochrome = true,
         ),
     )

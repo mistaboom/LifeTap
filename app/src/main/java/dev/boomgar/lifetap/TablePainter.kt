@@ -123,6 +123,7 @@ private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
                         seat.size,
                         Type.scoreWidth * scale,
                         scoreInk,
+                        glow = theme.glow && !receiving,
                     )
                 }
                 val delta = deltas[p.id] ?: 0
@@ -193,7 +194,7 @@ private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
         }
         drawCircle(0f, 0f, r, solid(mark.fill))
         mark.border?.let { drawCircle(0f, 0f, r - Damage.outline / 2f, stroke(Damage.outline, it)) }
-        crownLabel(target.caption, mark.ink)
+        commanderSymbol(display, mark.ink, target.caption)
     }
 
     /** Draw one surface per group so the translucent fill never doubles at a button seam. */
