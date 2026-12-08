@@ -2,6 +2,10 @@
 
 An offline Android life counter for two to six people sharing a phone. Each player gets a colored slice of the screen. The phone can stay flat on the table while each person reads their own total.
 
+**[Download LifeTap.apk](https://github.com/mistaboom/LifeTap/releases/latest/download/LifeTap.apk)** for Android 15 or newer. Open the file on your phone to install it. Use the same link for future updates.
+
+If you installed the original `v0.13.0` debug APK, finish your game and record anything you want to keep before switching. Android requires a one-time uninstall, which clears the saved table. Subsequent GitHub builds install over one another.
+
 ## Set up a table
 
 - Use **+** and **−** on any life total to step through **20, 25, 30, 40, and 60** for the whole table. These buttons stay visible throughout setup.
@@ -73,6 +77,8 @@ Saved selections of Paper, Fresco, or Sorbet now open in Grove. Arcade and Tide 
 - Give a theme a `LifeTapTheme.Glow` to light its totals in their own ink. The radius is a fraction of the fitted text size and opacity runs from 0 to 255. Omit it for flat lettering. Ice uses a wider, softer glow than Cyberpunk.
 
 ## Build
+
+Every push to `main` runs the tests and builds the APK on GitHub. The [publish workflow](.github/workflows/publish.yml) signs successful builds with the dedicated repository secrets and posts `LifeTap.apk` to [Releases](https://github.com/mistaboom/LifeTap/releases). The download link above follows the latest release.
 
 Use JDK 21 and the Android SDK with platform 37.2 and build tools 37.0.0. Set `ANDROID_HOME` or specify `sdk.dir` in your local `local.properties`. The minimum Android version is 15 (API 35).
 

@@ -1,0 +1,69 @@
+name: Publish LifeTap
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lifetap-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install the Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.2' 'build-tools;37.0.0'
+
+      - name: Test and build the release APK
+        run: ./gradlew --no-daemon -PlifeTapBuildNumber="$GITHUB_RUN_NUMBER" testDebugUnitTest assembleRelease
+
+      - name: Sign and verify the APK
+        env:
+          KEYSTORE: ${{ secrets.LIFETAP_KEYSTORE }}
+          KEY_PASSWORD: ${{ secrets.LIFETAP_KEY_PASSWORD }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/lifetap.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-pass env:KEY_PASSWORD --out LifeTap.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify --print-certs LifeTap.apk
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A rerun of an older commit must never replace the latest download.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Skipping publication."
+            exit 0
+          fi
+          tag="build-$GITHUB_RUN_NUMBER"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "This build is already published."
+            exit 0
+          fi
+          version=$(jq -r '.elements[0].versionName' app/build/outputs/apk/release/output-metadata.json)
+          gh release create "$tag" LifeTap.apk --target "$GITHUB_SHA" --latest \
+            --title "LifeTap $version" \
+            --notes 'Download **LifeTap.apk** for Android 15 or newer. If switching from the original v0.13.0 debug APK, see the README before uninstalling it. Uninstalling clears the saved table.'

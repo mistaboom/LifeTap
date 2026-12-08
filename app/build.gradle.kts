@@ -15,8 +15,10 @@ android {
         applicationId = "dev.boomgar.lifetap"
         minSdk = 35
         targetSdk = 37
-        versionCode = 15
-        versionName = "0.13.0"
+        // GitHub increments the build number on each run. Local builds keep the base version.
+        val buildNumber = providers.gradleProperty("lifeTapBuildNumber").orNull?.toInt()
+        versionCode = 15 + (buildNumber ?: 0)
+        versionName = "0.13.0" + (buildNumber?.let { "-build.$it" } ?: "")
     }
 
     buildFeatures { compose = true }
