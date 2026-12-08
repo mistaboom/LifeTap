@@ -53,7 +53,7 @@ Tap any sample to apply it immediately. The picker stays open so you can compare
 
 | Theme | Appearance |
 | --- | --- |
-| Ice | The default. Glacial blues, teal, and periwinkle with frosty lettering. |
+| Ice | The default. Glacial blues, teal, and periwinkle with a soft frost glow around totals. |
 | Fire | A band of warm shades from deep red through orange to gold. |
 | Grove | Pale leaf greens with moss, fern, and eucalyptus inks. |
 | Dusk | Violet, plum, and rose with soft pink and lilac lettering. |
@@ -65,6 +65,12 @@ Tap any sample to apply it immediately. The picker stays open so you can compare
 In Blackout, each seat gets a letter from A through F. Match the letter on a damage flag to the source crown. The second partner uses the same letter with the crown colors inverted.
 
 Saved selections of Paper, Fresco, or Sorbet now open in Grove. Arcade and Tide open in Ice, and Ember opens in Fire.
+
+### Adjust the shared styling
+
+- Change `LifeTapTheme.Board.dividerStroke` to make seat lines, divider controls, Start, the hub, expanded menus and editor frames bolder or thinner together. The width is in board dp and stays fixed when a dial scales. Interior separators inherit a fraction of that width and use the same theme color at lower opacity.
+- Set `divider` on a `TableTheme` to change the frame color. `actionInk` assigns stable palette colors to menu actions. The stack, rotation arrow and menu icons share `LifeTapTheme.Board.iconStroke`.
+- Give a theme a `LifeTapTheme.Glow` to light its totals in their own ink. The radius is a fraction of the fitted text size and opacity runs from 0 to 255. Omit it for flat lettering. Ice uses a wider, softer glow than Cyberpunk.
 
 ## Build
 

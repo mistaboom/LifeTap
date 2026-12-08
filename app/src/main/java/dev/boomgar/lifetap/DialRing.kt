@@ -9,15 +9,21 @@ internal class DialRing(
     val outer: Float,
     center: Pt,
     count: Int,
-    startAngle: Float,
+    private val startAngle: Float,
     button: (index: Int, position: Pt, radius: Float) -> Target,
 ) {
     val scale = (outer - inner) / TableMetrics.ringWidth
+    private val sweep = 360f / count
+
+    private fun ray(index: Float) = direction(startAngle + index * sweep)
+
     val buttons =
         List(count) { i ->
-            val angle = startAngle + i * 360f / count
-            button(i, center + direction(angle) * ((inner + outer) / 2f), (outer - inner) / 2f)
+            button(i, center + ray(i.toFloat()) * ((inner + outer) / 2f), (outer - inner) / 2f)
         }
+
+    /** The painted separator bisects the same two centers used by nearest(). */
+    fun separatorDirection(index: Int) = ray(index + .5f)
 
     fun nearest(point: Pt) = buttons.minBy { (it.at - point).length() }
 }

@@ -31,6 +31,7 @@ fun TableDialog(panel: Panel, game: Game, change: (Game) -> Unit, show: (Panel?)
                     .fillMaxWidth(LifeTapTheme.Dialog.widthFraction),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = LifeTapTheme.Dialog.frame(LocalTableTheme.current),
         ) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(LifeTapTheme.Dialog.padding),

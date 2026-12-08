@@ -21,7 +21,7 @@ internal fun ThemeMaterial(theme: TableTheme, content: @Composable () -> Unit) {
             val base = Color(theme.base)
             val ring = Color(theme.ring)
             val ink = Color(theme.ink)
-            val accent = Color(theme.resultFill)
+            val accent = Color(theme.accent)
             val defaults = if (theme.light) lightColorScheme() else darkColorScheme()
             val scheme =
                 defaults.copy(
@@ -41,8 +41,8 @@ internal fun ThemeMaterial(theme: TableTheme, content: @Composable () -> Unit) {
                     onSurfaceVariant = ink,
                     surfaceContainerHigh = ring,
                     surfaceTint = accent,
-                    outline = ink.copy(alpha = .65f),
-                    outlineVariant = ink.copy(alpha = .35f),
+                    outline = Color(theme.divider),
+                    outlineVariant = Color(theme.separator()),
                     error = Color(theme.cancelInk),
                     onError = base,
                 )

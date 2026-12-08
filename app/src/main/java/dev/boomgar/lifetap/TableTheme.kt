@@ -2,6 +2,7 @@ package dev.boomgar.lifetap
 
 import dev.boomgar.lifetap.model.Game
 import dev.boomgar.lifetap.model.Player
+import kotlin.math.roundToInt
 
 /** The gradient runs from light at the seat center to dark at its edges. */
 data class Tint(val label: String, val light: Int, val dark: Int, val ink: Int)
@@ -20,11 +21,11 @@ internal class TableTheme(
     ring: Int,
     ink: Int,
     val palette: List<Tint>,
-    divider: Int = base,
+    divider: Int = ink,
     val pill: Int = (base and 0xffffff) or 0x41000000,
     flagFill: Int = base,
     val monochrome: Boolean = false,
-    val glow: Boolean = false,
+    val glow: LifeTapTheme.Glow? = null,
 ) {
     init {
         require(palette.size == Game.MAX_PLAYERS)
@@ -47,15 +48,25 @@ internal class TableTheme(
             light -> opaque(0xB01734)
             else -> opaque(0xFF888A)
         }
-    val resultFill = palette.first().ink
+    val accent = palette.first().ink
 
-    private fun inkWithAlpha(alpha: Int) = (ink and 0xffffff) or (alpha shl 24)
+    // Stable action colors even when seats leave or the menu order changes.
+    fun actionInk(action: Action): Int =
+        when (action) {
+            Action.DICE,
+            Action.ROLL_DIE -> accent
+            Action.RESTART -> palette[1].ink
+            Action.PENCIL -> palette[2].ink
+            Action.THEMES -> palette[4].ink
+            else -> ink
+        }
 
-    val menuOutline = inkWithAlpha(101)
-    val dividerOutline = inkWithAlpha(85)
-    val dividerSeparator = inkWithAlpha(64)
-    val gripDots = inkWithAlpha(202)
-    val winnerWash = inkWithAlpha(26)
+    fun separator(opacity: Float = 1f): Int {
+        val alpha = (LifeTapTheme.Board.separatorOpacity * opacity).roundToInt()
+        return (divider and 0xffffff) or (alpha shl 24)
+    }
+
+    val winnerWash = (ink and 0xffffff) or 0x1A000000
 
     fun tint(player: Player) = palette[player.color.mod(palette.size)]
 
@@ -86,7 +97,8 @@ internal val tableThemes =
                     seat("Lagoon", 0x014442, 0x002B28, 0x60DBD5),
                     seat("Frost", 0x0B3341, 0x001C26, 0x05C2F8),
                 ),
-            divider = 0x061824,
+            divider = 0x6395AD,
+            glow = LifeTapTheme.Glow(radius = .13f, opacity = 76),
         ),
         // An analogous arc from red coals to golden flame. The deeper reds close the circle.
         TableTheme(
@@ -105,7 +117,7 @@ internal val tableThemes =
                     seat("Cinder", 0x602A27, 0x421617, 0xFFDBD7),
                     seat("Garnet", 0x5B161F, 0x3B030F, 0xFF7D84),
                 ),
-            divider = 0x260B09,
+            divider = 0xB87552,
         ),
         // Related leaf greens, from yellow-green to the blue-green of eucalyptus.
         TableTheme(
@@ -144,7 +156,7 @@ internal val tableThemes =
                     seat("Lilac", 0x36294A, 0x1E152F, 0xBE9FF1),
                     seat("Pearl", 0x4D3848, 0x332330, 0xFFEBFA),
                 ),
-            divider = 0x1B0F20,
+            divider = 0xA37599,
         ),
         // Split complement. Petrol blue sits across from rose clay and sand, each in two values.
         TableTheme(
@@ -163,7 +175,7 @@ internal val tableThemes =
                     seat("Brass", 0x4B361C, 0x32200C, 0xEBB16C),
                     seat("Shell", 0x624C4F, 0x473538, 0xFFEDEF),
                 ),
-            divider = 0x10191F,
+            divider = 0x928B7D,
         ),
         // A shared midnight violet ground ties the neon signs together.
         TableTheme(
@@ -182,9 +194,9 @@ internal val tableThemes =
                     seat("Laser coral", 0x490F32, 0x1D0720, 0xFF6759),
                     seat("Electric blue", 0x101E61, 0x070B2A, 0x49ACFF),
                 ),
-            divider = 0x603A97,
+            divider = 0x8452BC,
             pill = 0x70050214,
-            glow = true,
+            glow = LifeTapTheme.Glow(radius = .085f, opacity = 135),
         ),
         // Strong daylight colors with dark inks, from lemon yellow through apricot to copper.
         TableTheme(

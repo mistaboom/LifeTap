@@ -5,7 +5,6 @@ import dev.boomgar.lifetap.LifeTapTheme.Board
 import dev.boomgar.lifetap.LifeTapTheme.Counter
 import dev.boomgar.lifetap.LifeTapTheme.Damage
 import dev.boomgar.lifetap.LifeTapTheme.Dial
-import dev.boomgar.lifetap.LifeTapTheme.Pill
 import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.model.Player
 
@@ -13,7 +12,7 @@ import dev.boomgar.lifetap.model.Player
 internal class CounterPainter(theme: TableTheme) : BoardDrawing(theme) {
     fun drawStack(canvas: Canvas, ink: Int, surface: Int = theme.pill) =
         with(canvas) {
-            drawCircle(0f, 0f, Pill.radius, solid(surface))
+            toolDisk(surface)
             poly(ink, Board.iconStroke, 0f, -10f, 11f, -4.6f, 0f, 1f, -11f, -4.6f, 0f, -10f)
             for (y in listOf(0f, 4.7f)) poly(ink, Board.iconStroke, -11f, y, 0f, y + 5.5f, 11f, y)
         }
@@ -46,7 +45,15 @@ internal class CounterPainter(theme: TableTheme) : BoardDrawing(theme) {
     }
 
     private fun Canvas.quantity(value: Int, x: Float, radius: Float, ink: Int) =
-        label(value.toString(), x, 0f, radius * Counter.valueSize, radius * Counter.valueWidth, ink)
+        label(
+            value.toString(),
+            x,
+            0f,
+            radius * Counter.valueSize,
+            radius * Counter.valueWidth,
+            ink,
+            glow = theme.glow,
+        )
 
     fun drawDial(canvas: Canvas, layout: TableLayout, dial: CounterDial) =
         with(canvas) {
@@ -117,7 +124,7 @@ internal class CounterPainter(theme: TableTheme) : BoardDrawing(theme) {
                 fading(if (origin == null) progress else 1f) {
                     at(start + (dial.center - start) * progress, dial.angle) {
                         // Leave the shared hub divider intact as the number lands.
-                        val inset = Dial.separatorWidth * layout.dialScale * progress
+                        val inset = Board.separatorWidth * progress
                         if (progress < 1f && radius > inset)
                             drawCircle(0f, 0f, radius - inset, solid(theme.base))
                         quantity(dial.value, 0f, radius, ink)

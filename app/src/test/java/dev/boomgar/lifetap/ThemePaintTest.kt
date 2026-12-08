@@ -66,6 +66,39 @@ class ThemePaintTest {
     }
 
     @Test
+    fun menuUsesPaletteInksAndKeepsOnlyTheSelectedActionBright() {
+        val game = Game.create(4).start().dismissOpeningRoll()
+        for (theme in LifeTapTheme.themes) {
+            val menu = TableLayout(game, boardWidth, boardHeight, menuProgress = 1f, theme = theme)
+            val inks = menu.menuButtons.map { theme.actionInk(it.action) }
+            assertTrue(inks.all { ink -> theme.palette.any { it.ink == ink } })
+            assertEquals(if (theme.monochrome) 1 else inks.size, inks.distinct().size)
+            render("menu", menu) { image ->
+                for (button in menu.menuButtons) assertTrue(
+                    image.containsInk(button.at, 16f, theme.actionInk(button.action))
+                )
+            }
+            val edit =
+                TableLayout(
+                    game,
+                    boardWidth,
+                    boardHeight,
+                    menuProgress = 1f,
+                    outer = Action.PENCIL,
+                    outerProgress = 1f,
+                    theme = theme,
+                )
+            render("edit", edit) { image ->
+                for (button in edit.menuButtons) assertEquals(
+                    "${theme.name} ${button.action}",
+                    button.action == edit.outer,
+                    image.containsInk(button.at, 16f, theme.actionInk(button.action)),
+                )
+            }
+        }
+    }
+
+    @Test
     fun renderThemeComparisons() {
         compare("themes", Game.create(6).start().dismissOpeningRoll(), LifeTapTheme.themes)
         val setup = Game.create(4).addCommander(1)

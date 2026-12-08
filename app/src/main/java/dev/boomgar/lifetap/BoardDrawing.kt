@@ -4,8 +4,11 @@ import android.graphics.*
 import androidx.core.graphics.withSave
 import dev.boomgar.lifetap.LifeTapTheme.Board as Style
 import dev.boomgar.lifetap.LifeTapTheme.Dial
+import dev.boomgar.lifetap.LifeTapTheme.Pill
+import dev.boomgar.lifetap.LifeTapTheme.Samples
 import dev.boomgar.lifetap.LifeTapTheme.Text as Type
 import dev.boomgar.lifetap.geometry.Pt
+import dev.boomgar.lifetap.geometry.direction
 import dev.boomgar.lifetap.model.*
 import kotlin.math.roundToInt
 
@@ -49,39 +52,33 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
         }
     }
 
+    // Always draw structural lines in board coordinates, before scaling any artwork.
+    protected fun dividerPen() = stroke(Style.dividerStroke, theme.divider)
+
+    protected fun separatorPen(opacity: Float = 1f) =
+        stroke(Style.separatorWidth, theme.separator(opacity))
+
+    protected fun Canvas.toolDisk(surface: Int = theme.pill) {
+        drawCircle(0f, 0f, Pill.radius, solid(surface))
+    }
+
     /** One surface for every menu. The hub stays fixed while each band reveals its icons. */
     protected fun Canvas.drawRings(layout: TableLayout, icon: Canvas.(Target) -> Unit) {
-        val center = layout.hub.at
-        val scale = layout.dialScale
-        at(center) {
-            drawCircle(
-                0f,
-                0f,
-                layout.outerRadius + Style.menuOutlineWidth * scale,
-                solid(theme.menuOutline),
-            )
+        at(layout.hub.at) {
             drawCircle(0f, 0f, layout.outerRadius, solid(theme.ring))
-            drawCircle(0f, 0f, layout.hub.radius, solid(theme.base))
+            if (!layout.game.playing && layout.outer == Action.THEMES) previewSeats(layout)
+            else drawCircle(0f, 0f, layout.hub.radius, solid(theme.base))
             for (ring in layout.rings) {
                 if (ring.scale <= 0f) continue
-                val opacity = (ring.scale / scale).coerceIn(0f, 1f)
-                val separator =
-                    stroke(
-                        Dial.separatorWidth * scale,
-                        faded(theme.ink, (opacity * Dial.separatorOpacity).roundToInt()),
-                    )
-                drawCircle(0f, 0f, ring.inner, separator)
-                val inset = Dial.separatorInset * ring.scale
-                for (button in ring.buttons) {
-                    // The painted spoke is the same bisector used for touch dispatch.
-                    val ray = (button.at - center).rotate(180f / ring.buttons.size)
-                    val length = ray.length()
-                    if (length == 0f) continue
-                    val from = ray * ((ring.inner + inset) / length)
-                    val to = ray * ((ring.outer - inset) / length)
-                    drawLine(from.x, from.y, to.x, to.y, separator)
-                }
+                separators(
+                    ring.inner,
+                    ring.outer,
+                    ring.buttons.size,
+                    (ring.scale / layout.dialScale).coerceIn(0f, 1f),
+                    ring::separatorDirection,
+                )
             }
+            drawCircle(0f, 0f, layout.outerRadius, dividerPen())
         }
         for (ring in layout.rings) {
             if (ring.scale <= 0f) continue
@@ -101,6 +98,50 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
                     else -> icon(t)
                 }
             }
+        }
+    }
+
+    private inline fun Canvas.separators(
+        inner: Float,
+        outer: Float,
+        count: Int,
+        opacity: Float,
+        directionAt: (Int) -> Pt,
+    ) {
+        val pen = separatorPen(opacity)
+        drawCircle(0f, 0f, inner, pen)
+        val inset = Dial.separatorInset * (outer - inner) / TableMetrics.ringWidth
+        for (i in 0 until count) {
+            val ray = directionAt(i)
+            val from = ray * (inner + inset)
+            val to = ray * (outer - inset)
+            drawLine(from.x, from.y, to.x, to.y, pen)
+        }
+    }
+
+    /** Setup uses the spare inner band to preview all seats in joining order. */
+    private fun Canvas.previewSeats(layout: TableLayout) {
+        val r = layout.menuRadius
+        val sweep = 360f / theme.palette.size
+        val radius = (layout.hub.radius + r) / 2f
+        theme.palette.forEachIndexed { i, tint ->
+            val angle = i * sweep - 90f
+            drawArc(-r, -r, r, r, angle - sweep / 2f, sweep, true, solid(tint.light))
+            at(direction(angle) * radius, angle + 270f, layout.dialScale * layout.outerProgress) {
+                label(
+                    layout.game.startingLife.toString(),
+                    0f,
+                    0f,
+                    Samples.previewSize,
+                    48f,
+                    tint.ink,
+                    glow = theme.glow,
+                )
+            }
+        }
+        drawCircle(0f, 0f, layout.hub.radius, solid(theme.base))
+        separators(layout.hub.radius, r, theme.palette.size, layout.outerProgress) { i ->
+            direction((i + .5f) * sweep - 90f)
         }
     }
 
@@ -159,22 +200,22 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
         limit: Float,
         color: Int,
         markOrientation: Boolean = false,
-        glow: Boolean = false,
+        glow: LifeTapTheme.Glow? = null,
     ) {
         type.color = color
         type.textSize = size
         val measured = type.measureText(text)
         if (measured > limit) type.textSize = size * limit / measured
         type.getTextBounds(text, 0, text.length, bounds)
-        if (glow)
+        if (glow != null)
             type.setShadowLayer(
-                type.textSize * Type.glowRadius,
+                type.textSize * glow.radius,
                 0f,
                 0f,
-                faded(color, Type.glowOpacity),
+                faded(color, glow.opacity),
             )
         drawText(text, x, y - bounds.exactCenterY(), type)
-        if (glow) type.clearShadowLayer()
+        if (glow != null) type.clearShadowLayer()
         if (markOrientation && needsOrientationMark(text)) {
             val weight = (type.textSize * Type.underlineWeight).coerceAtLeast(Type.minimumUnderline)
             val bottom = y + bounds.height() / 2f + type.textSize * Type.underlineGap + weight / 2f

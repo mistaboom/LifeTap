@@ -40,9 +40,10 @@ internal fun CommanderEditor(
                 }
             }
             TextButton(
+                colors = LifeTapTheme.Dialog.seatEditColors(theme.tint(target)),
                 onClick = {
                     show(Panel.Damage(c.id, target.id, correction = true))
-                }
+                },
             ) {
                 Text("Edit")
             }

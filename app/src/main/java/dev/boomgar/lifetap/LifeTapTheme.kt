@@ -1,10 +1,12 @@
 package dev.boomgar.lifetap
 
 import android.graphics.Typeface
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 
 /**
  * Shared styling for the table canvas and Material dialogs. [TableMetrics] holds the matching
@@ -42,15 +44,22 @@ internal object LifeTapTheme {
         val columnGap = 8.dp
         val stepperPadding = 4.dp
 
+        fun frame(theme: TableTheme) = BorderStroke(Board.dividerStroke.dp, Color(theme.divider))
+
         @Composable
         fun seatButtonColors(tint: Tint) =
             ButtonDefaults.buttonColors(Color(tint.light), Color(tint.ink))
+
+        @Composable
+        fun seatEditColors(tint: Tint) =
+            ButtonDefaults.textButtonColors(contentColor = Color(tint.ink))
     }
+
+    /** Radius is relative to the fitted glyph size. A null glow leaves the ink flat. */
+    data class Glow(val radius: Float, val opacity: Int)
 
     object Text {
         val face: Typeface by lazy { Typeface.create(Typeface.DEFAULT, 600, false) }
-        const val glowRadius = .085f
-        const val glowOpacity = 135
         const val delta = 23f
         const val partner = 14f
         const val seatLetter = 18f
@@ -72,16 +81,19 @@ internal object LifeTapTheme {
         const val symbolRadius = 13f
         const val menuIconScale = 1.22f
         const val inactiveOpacity = 102
-        const val separatorOpacity = 50
-        const val separatorWidth = 1f
         const val separatorInset = 8f
-        const val iconStroke = 2.2f
         const val dotRadius = 2.35f
         const val dotSpacing = 9f
         const val resultHalfWidth = 28f
         const val resultHalfHeight = 19f
         const val actionStroke = 3f
         const val slashGap = 5.5f
+
+        // Blend against the disk once so overlapping strokes stay equally dim.
+        fun iconInk(theme: TableTheme, action: Action, dim: Float): Int {
+            val opacity = 1f - dim * (1f - inactiveOpacity / 255f)
+            return ColorUtils.blendARGB(theme.base, theme.actionInk(action), opacity)
+        }
     }
 
     object Samples {
@@ -90,7 +102,7 @@ internal object LifeTapTheme {
         const val dot = 3.25f
         const val nameSize = 14f
         const val corner = 5f
-        const val selectionWidth = 1.6f
+        const val previewSize = 24f
     }
 
     object Counter {
@@ -132,15 +144,14 @@ internal object LifeTapTheme {
 
     object Board {
         const val gradientReach = 1.24f
+        // In board dp, independent of seat fitting and dial scale. Interior rules inherit it.
         const val dividerStroke = 2.5f
-        const val dividerBorder = 1f
+        const val separatorWidth = dividerStroke * .55f
+        const val separatorOpacity = 140
         const val gripOffset = 48f
         const val gripHalfLength = 13f
         const val gripRadius = 4f
-        const val menuOutlineWidth = 1.3f
-        const val startOutlineWidth = 5f
         const val signOpacity = 188
-        const val rotationOpacity = 205
         const val disabledCrownOpacity = 130
         const val iconStroke = 1.9f
         const val lifeSignRadius = 10f
