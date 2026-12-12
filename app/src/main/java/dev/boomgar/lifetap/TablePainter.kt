@@ -10,6 +10,7 @@ import dev.boomgar.lifetap.LifeTapTheme.Pill
 import dev.boomgar.lifetap.LifeTapTheme.Roll
 import dev.boomgar.lifetap.LifeTapTheme.Text as Type
 import dev.boomgar.lifetap.geometry.Pt
+import dev.boomgar.lifetap.geometry.direction
 import dev.boomgar.lifetap.model.*
 import kotlin.math.abs
 import kotlin.math.min
@@ -38,7 +39,7 @@ private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
     private val counters = CounterPainter(theme)
     private val themes = ThemePainter(theme)
     private val sections = SeatContours()
-    private val damageOutlines = SeatContours(Damage.sectionInset)
+    private val outlines = SeatContours(Style.highlightInset)
 
     fun draw(
         canvas: Canvas,
@@ -83,11 +84,10 @@ private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
         }
         if (source != null && highlight != null && roll == null) {
             canvas.dividingLines(layout)
-            val outlines = damageOutlines.pathsFor(board, cornerRadii)
-            val pen = stroke(Damage.bridgeWidth, highlight)
+            val pen = stroke(Style.highlightWidth, highlight)
             for ((index, pill) in layout.scorePills.withIndex()) {
                 if (pill == null) continue
-                canvas.drawPath(outlines[index], pen)
+                canvas.highlightSeat(layout, index, cornerRadii, highlight)
                 val edge = pill.edgeToward(source.at)
                 val end = source.at + (edge - source.at) * progress
                 canvas.drawLine(source.at.x, source.at.y, end.x, end.y, pen)
@@ -102,7 +102,7 @@ private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
                     val first = roll.winner == p.id
                     if (first) {
                         canvas.drawColor(theme.winnerWash)
-                        canvas.drawPath(path, stroke(Roll.winnerStroke, theme.ink))
+                        canvas.highlightSeat(layout, i, cornerRadii, theme.ink)
                     }
                     canvas.rollValue(seat, roll.values[p.id], first, tint.ink)
                     if (roll.winner != null && !first) canvas.drawColor(Roll.otherShade)
@@ -170,6 +170,11 @@ private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
                     hub(layout)
                 }
         }
+    }
+
+    private fun Canvas.highlightSeat(layout: TableLayout, index: Int, radii: FloatArray?, ink: Int) {
+        val outline = outlines.pathsFor(layout.board, radii)[index]
+        drawPath(outline, stroke(Style.highlightWidth, ink))
     }
 
     private fun Canvas.dividingLines(layout: TableLayout) {
@@ -363,8 +368,10 @@ private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
                 themes.sample(this, LifeTapTheme.byId(t.key))
             } else if (t.action == Action.ROLL_DIE) {
                 dieLabel(t.caption, t.sides == layout.dieResult?.sides)
+            } else if (t.checked != null) {
+                preference(t, t.checked)
             } else {
-                val dim = if (t.action == layout.outer) 0f else layout.outerProgress
+                val dim = if (layout.setupPicker || t.action == layout.outer) 0f else layout.outerProgress
                 scale(Dial.menuIconScale, Dial.menuIconScale)
                 toolDisk(theme.base)
                 menuIcon(t.action, Dial.iconInk(theme, t.action, dim))
@@ -372,16 +379,32 @@ private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
         }
         at(hub.at, scale = layout.dialScale) {
             if (layout.game.playing) menuToggle(layout.menuProgress)
-            else if (layout.outer == Action.THEMES) {
+            else if (layout.setupPicker) {
                 closeMark(theme.ink)
             } else {
                 scale(Dial.menuIconScale, Dial.menuIconScale)
                 crown(theme.ink)
-                drawLine(-12f, -12f, 12f, 12f, stroke(Dial.slashGap, theme.base))
-                drawLine(-12f, -12f, 12f, 12f, stroke(Style.iconStroke, theme.ink))
+                slash(theme.ink, theme.base)
             }
         }
         if (!layout.game.playing) fading(1f - layout.outerProgress) { startButton(hub) }
+    }
+
+    private fun Canvas.slash(ink: Int, surface: Int) {
+        drawLine(-12f, -12f, 12f, 12f, stroke(Dial.slashGap, surface))
+        drawLine(-12f, -12f, 12f, 12f, stroke(Style.iconStroke, ink))
+    }
+
+    private fun Canvas.preference(t: Target, enabled: Boolean) {
+        val ink = theme.actionInk(t.action)
+        at(Pt(0f, Dial.preferenceIconY)) {
+            if (t.action == Action.TOGGLE_ROTATION) {
+                at(Pt(0f, 0f), scale = .67f) { crown(ink) }
+                at(Pt(0f, 0f), scale = 1.4f) { rotateIcon(ink) }
+            } else twentySidedDie(ink)
+            if (!enabled) slash(ink, theme.ring)
+        }
+        label(t.caption, 0f, Dial.preferenceLabelY, Type.preference, Dial.preferenceLabelWidth, ink)
     }
 
     private fun Canvas.dieLabel(caption: String, rolled: Boolean) {
@@ -484,6 +507,23 @@ private class TableRenderer(theme: TableTheme) : BoardDrawing(theme) {
                 drawLine(2f, -7f, 7f, -2f, line)
             }
             Action.THEMES -> themes.brush(this, color)
+            Action.PREFERENCES -> {
+                path.rewind()
+                repeat(8) { tooth ->
+                    val axis = tooth * 45f
+                    fun vertex(offset: Float, radius: Float) {
+                        val p = direction(axis + offset) * radius
+                        if (tooth == 0 && offset == -15f) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+                    }
+                    vertex(-15f, 9f)
+                    vertex(-9f, 12f)
+                    vertex(9f, 12f)
+                    vertex(15f, 9f)
+                }
+                path.close()
+                drawPath(path, stroke(Style.iconStroke, color))
+                drawCircle(0f, 0f, 4f, line)
+            }
             else -> Unit
         }
     }

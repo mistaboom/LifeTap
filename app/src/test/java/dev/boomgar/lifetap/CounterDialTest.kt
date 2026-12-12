@@ -93,7 +93,7 @@ class CounterDialTest {
             verify(remove, remove.outerButtons)
             val main = TableLayout(playing, width, height, menuProgress = 1f)
             verify(main, main.menuButtons)
-            for (branch in listOf(Action.DICE, Action.PENCIL, Action.RESTART)) {
+            for (branch in TableLayout.branches) {
                 val expanded = TableLayout(playing, width, height, main, 1f, branch, 1f)
                 verify(expanded, expanded.menuButtons, expanded.outerButtons)
             }

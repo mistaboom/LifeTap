@@ -14,15 +14,16 @@ If you installed the original `v0.13.0` debug APK, finish your game and record a
 - Every divider has the same **+** and **−** actions. Adding a player appends the next seat and theme color. Removing a player drops the last seat and color. The dividers rebalance and the remaining seats keep their manually chosen orientations.
 - Each number follows the center of its slice. The crown sits toward the hub and the counters toward the outer edge, along the line through the middle of the slice. They shift when needed to clear other controls, rounded corners, or the camera.
 - Use the buttons beside a crown to add or remove commanders. Each seat can have up to two commanders under [rule 702.124g](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf#page=178). At two, **+** dims and **−** removes the second commander. Tapping the last crown or its minus opens a confirmation ring. The check removes all commanders, damage and tax for the table. The × cancels.
-- Tap **Start** to lock the layout and roll for first player. Each seat gets a different d20 value, facing that player. The highest roll gets a **FIRST** badge and an outline that follows the screen corners. Tap during the animation to reveal the result early. The result stays visible, even after reopening the app, until someone taps to dismiss it. That tap leaves life totals unchanged.
+- Hold **Start** to choose a theme or tap the gear to set preferences before the first game.
+- Tap **Start** to lock the layout. By default, each seat rolls a different d20 value facing that player. The highest roll gets a **FIRST** badge and the same inset outline used for commander damage. Tap during the animation to reveal the result early. The result stays visible, even after reopening the app, until someone taps to dismiss it. That tap leaves life totals unchanged.
 
 ## Play
 
 Tap above your total to gain one life or below it to lose one. Directions follow your number’s orientation. Hold to change life by ten repeatedly. Starting life does not cap life gains. Zero and negative totals stay editable.
 
-Tap your crown to deal commander damage. The center button shrinks away. The other crowns, counter buttons and regular counters fade out together. A line connects your crown to each receiving life pill, and a matching outline follows the inside of each receiving slice. Life totals and damage numbers turn toward you.
+Tap your crown to deal commander damage. The center button shrinks away. The other crowns, counter buttons and regular counters fade out together. A line connects your crown to each receiving life pill, and a matching outline follows the inside of each receiving slice. By default, life totals and damage numbers turn toward you.
 
-- In an **outlined slice**, tap the **−** side to deal one commander damage and subtract one life. Tap the **+** side to restore life and remove damage, down to zero damage. The split runs through the rotated life total. Hold either side for tens. The whole slice responds, including the damage flags.
+- In an **outlined slice**, tap the **−** side to deal one commander damage and subtract one life. Tap the **+** side to restore life and remove damage, down to zero damage. The split follows the displayed life total. Hold either side for tens. The whole slice responds, including the damage flags.
 - Tap anywhere in **your unoutlined slice** to finish. Android Back also works. Everyone’s original orientation returns.
 - Each damage flag shows the source crown and its running total. While a crown is selected, its flag also shows zero. When you finish, regular counters return and only positive damage totals stay visible beside them.
 - To correct a recorded damage total during normal play, tap its flag. The same **+** and **−** ring used for counters opens facing the receiving player. These corrections leave life unchanged. Use the source crown when you want to change both damage and life.
@@ -43,8 +44,11 @@ The app saves the current table locally and keeps the screen awake while open. F
 Tap the center button to expand the radial menu. The center stays the same size and each ring adds the same width. Totals and controls move aside as each ring opens. The selected icon stays bright and the other actions dim. The center **×** and Android Back close one ring at a time. Tap outside to close both.
 
 - **Dice** offers d2, d4, d6, d8, d10, d12, d20 and d100. Tap a die to replace its label with the result. Tap again to reroll. Only the last die shows a result. Rolling another die restores the previous label. Closing the ring clears the result. Only the central dice ring underlines results that can be misread upside down. All player-facing numbers stay unmarked.
-- **Restart** resets life, counters, commander damage and tax, then rolls for first player again.
-- **Pencil** discards game progress and returns to the configured layout, starting life, partners and starting counters. Start rolls again, even with the same seats. Older saves lack the original counter configuration, so editing those games keeps their current counter types at zero.
+- **Restart** resets life, counters, commander damage and tax, then rolls for first player again if enabled.
+- **Pencil** discards game progress and returns to the configured layout, starting life, partners and starting counters. Older saves lack the original counter configuration, so editing those games keeps their current counter types at zero.
+- **Gear** opens Preferences. Tap an icon to switch it on or off. A slash means off. Both options start on and save immediately for future games.
+  - **Rotate totals** turns life totals, damage flags and tap directions toward the player dealing commander damage. Turn it off to keep each seat's orientation.
+  - **Roll for first** runs the automatic d20 roll on Start and Restart. Turn it off to go straight to play. The Dice menu still works.
 - **Paintbrush** opens the theme picker. You can also hold **Start** during setup to choose a theme before the first roll.
 
 Restart and Pencil both ask for confirmation on the outer ring. Tap the check to proceed or the × to cancel. They are green and red in the color themes, and white and gray in Blackout.

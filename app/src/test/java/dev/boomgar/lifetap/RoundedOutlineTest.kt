@@ -59,7 +59,8 @@ class RoundedOutlineTest {
         getPixel((x * pixelsPerDp).roundToInt(), (y * pixelsPerDp).roundToInt())
 
     private fun Bitmap.assertArc(cx: Float, cy: Float, radius: Float, start: Int, color: Int) {
-        // The highlight has at least 4 dp of visible stroke inside the physical edge.
+        val inset = LifeTapTheme.Board.highlightInset
+        val half = LifeTapTheme.Board.highlightWidth / 2f
         for (degree in start..start + 90) {
             val angle = Math.toRadians(degree.toDouble())
             fun sample(inset: Float) =
@@ -67,8 +68,11 @@ class RoundedOutlineTest {
                     cx + (radius - inset) * cos(angle).toFloat(),
                     cy + (radius - inset) * sin(angle).toFloat(),
                 )
-            assertEquals("Broken outline at $degree degrees", color, sample(2f))
-            assertNotEquals("Outline too thick at $degree degrees", color, sample(8f))
+            assertEquals("Broken outline at $degree degrees", color, sample(inset))
+            for (side in listOf(-1f, 1f)) {
+                assertEquals(color, sample(inset + side * (half - 1f)))
+                assertNotEquals(color, sample(inset + side * (half + 1f)))
+            }
         }
     }
 
@@ -170,7 +174,7 @@ class RoundedOutlineTest {
         assertEquals(Color.TRANSPARENT, image.getPixel(0, 0))
         image.assertArc(radius, radius, radius, 180, color)
         image.assertArc(radius, table.board.height - radius, radius, 90, color)
-        assertEquals(color, image.pixel(2f, table.board.center.y))
+        assertEquals(color, image.pixel(LifeTapTheme.Board.highlightInset, table.board.center.y))
         val file = File("build/reports/table-preview/pixel-rounded.png")
         file.parentFile!!.mkdirs()
         file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -202,9 +206,14 @@ class RoundedOutlineTest {
     }
 
     @Test
-    fun squareDisplaysRetainTheOriginalOutline() {
+    fun squareDisplaysUseTheSameInsetOnTheScreenAndDividerEdges() {
         val image = render(null)
-        assertEquals(LifeTapTheme.default.ink, image.pixel(2f, 2f))
+        val inset = LifeTapTheme.Board.highlightInset
+        val color = LifeTapTheme.default.ink
+        assertNotEquals(color, image.pixel(2f, 2f))
+        assertEquals(color, image.pixel(inset, inset))
+        assertEquals(color, image.pixel(table.board.center.x - inset, 180f))
+        assertNotEquals(color, image.pixel(table.board.center.x - 2f, 180f))
         image.recycle()
     }
 }

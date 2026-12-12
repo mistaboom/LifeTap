@@ -53,8 +53,13 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
             Action.HUB,
             Action.BACKGROUND -> true
             in counterActions -> counterMenu != null && open && depth == 1f
+            Action.TOGGLE_ROTATION,
+            Action.TOGGLE_FIRST_ROLL -> expanded(Action.PREFERENCES)
             in TableLayout.branches ->
-                open && (outer == null || action == outer && destination == 2f)
+                if (standalone)
+                    action == Action.PREFERENCES &&
+                        (expanded(Action.THEMES) || expanded(Action.PREFERENCES))
+                else open && (outer == null || action == outer && destination == 2f)
             Action.PICK_THEME -> expanded(Action.THEMES)
             Action.CONFIRM -> expanded(Action.RESTART)
             Action.CONFIRM_DISABLE -> expanded(Action.DISABLE)
@@ -82,6 +87,7 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
     fun select(action: Action) {
         if (!enabled(action)) return
         if (outer == action) back()
+        else if (standalone) openDirectly(action)
         else {
             outer = action
             animateTo(2f)
@@ -100,7 +106,11 @@ internal class RadialMenu(private val host: View, private val changed: () -> Uni
 
     fun back() {
         val draft = counterMenu?.name
-        if (draft != null) name(draft.back()) else animateTo(if (destination == 2f) 1f else 0f)
+        when {
+            draft != null -> name(draft.back())
+            standalone && outer == Action.PREFERENCES -> setupThemes()
+            else -> animateTo(if (destination == 2f) 1f else 0f)
+        }
     }
 
     fun close() = animateTo(0f)

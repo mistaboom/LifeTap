@@ -156,21 +156,19 @@ class TableLayoutTest {
         val table = TableLayout(game.start(), 448f, 997f, menuProgress = 1f)
         val center = table.board.center
         assertEquals(
-            listOf(Action.DICE, Action.RESTART, Action.THEMES, Action.PENCIL),
+            listOf(Action.DICE, Action.RESTART, Action.THEMES, Action.PREFERENCES, Action.PENCIL),
             table.menuButtons.map { it.action },
         )
         assertEquals(table.menuButtons + table.hub, table.targets)
         checkTargets(table)
-        val (dice, restart, menu, pencil) = table.menuButtons.map { it.at }
-        assertTrue(
-            dice.y < center.y && restart.x > center.x && menu.y > center.y && pencil.x < center.x
-        )
-        assertEquals((dice - restart).length(), (restart - menu).length(), .01f)
-        assertEquals((menu - pencil).length(), (restart - menu).length(), .01f)
         val rim = table.menuRadius - 1f
+        table.menuButtons.forEachIndexed { i, button ->
+            val angle = -90f + i * 72f
+            for (offset in listOf(-35f, 0f, 35f))
+                assertEquals(button, table.hit(center + direction(angle + offset) * rim))
+        }
         assertEquals(Action.RESTART, table.hit(center + Pt(rim, 0f)).action)
         assertEquals(Action.PENCIL, table.hit(center - Pt(rim, 0f)).action)
-        assertEquals(Action.THEMES, table.hit(center + Pt(0f, rim)).action)
         assertEquals(Action.DICE, table.hit(center - Pt(0f, rim)).action)
         val outside = center + Pt(150f, 0f)
         assertNotEquals(Action.BACKGROUND, table.hit(outside).action)

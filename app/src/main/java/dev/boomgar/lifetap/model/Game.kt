@@ -57,16 +57,16 @@ data class Game(
     val openingWinnerId: Int?
         get() = openingRoll.maxByOrNull { it.value }?.key
 
-    fun start(random: Random = Random.Default): Game {
+    fun start(random: Random = Random.Default, rollForFirst: Boolean = true): Game {
         if (playing && openingRoll.isNotEmpty()) return this
         return copy(
             playing = true,
             setupCounters =
                 setupCounters
                     ?: players.associate { it.id to CounterSetup(it.counters, it.pinned) },
-            openingRoll = rollDistinct(players.map { it.id }, random),
-            openingRollNumber = openingRollNumber + 1,
-            showOpeningRoll = true,
+            openingRoll = if (rollForFirst) rollDistinct(players.map { it.id }, random) else emptyMap(),
+            openingRollNumber = if (rollForFirst) openingRollNumber + 1 else openingRollNumber,
+            showOpeningRoll = rollForFirst,
         )
     }
 

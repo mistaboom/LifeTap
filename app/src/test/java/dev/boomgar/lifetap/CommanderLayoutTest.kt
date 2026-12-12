@@ -7,6 +7,31 @@ import org.junit.Test
 
 class CommanderLayoutTest {
     @Test
+    fun rotationOffPreservesManualFacingForTotalsFlagsAndWholeSliceTaps() {
+        val game =
+            Game.create(3).update(2) { it.withRotation(45) }.addCommander(1).start().dismissOpeningRoll()
+        val sourceId = game.players.first().commanders.last().id
+        for (progress in listOf(0f, .5f, 1f)) {
+            val linked = TableLayout(
+                game,
+                448f,
+                997f,
+                damageCommander = sourceId,
+                damageProgress = progress,
+                preferences = TablePreferences(rotateCommanderTotals = false),
+            )
+            assertWholeSliceTaps(linked, requireNotNull(linked.damageSource))
+            for (p in game.players.drop(1)) {
+                val seat = linked.seat(p.id)
+                assertEquals(p.rotation.toFloat(), seat.rotation)
+                assertTrue(seat.controls.all { it.angle == seat.rotation })
+                assertTrue(seat.controls.all { it.commander == sourceId })
+                assertEquals(1, seat.controls.count { it.action == Action.DAMAGE_TOTAL })
+            }
+        }
+    }
+
+    @Test
     fun linkedPillsAndTapDirectionsFollowEveryAttackerWithoutChangingTheLayout() {
         for (n in 2..6) {
             val game = (if (n == 3) pixelTable() else Game.create(n)).start().dismissOpeningRoll()

@@ -12,6 +12,20 @@ internal class GameStore(private val preferences: SharedPreferences) {
 
     fun saveTheme(theme: TableTheme) = preferences.edit { putString("theme", theme.id) }
 
+    fun loadPreferences(): TablePreferences {
+        val defaults = TablePreferences()
+        return TablePreferences(
+            rotateCommanderTotals =
+                preferences.getBoolean("rotateCommanderTotals", defaults.rotateCommanderTotals),
+            rollForFirst = preferences.getBoolean("rollForFirst", defaults.rollForFirst),
+        )
+    }
+
+    fun savePreferences(options: TablePreferences) = preferences.edit {
+        putBoolean("rotateCommanderTotals", options.rotateCommanderTotals)
+        putBoolean("rollForFirst", options.rollForFirst)
+    }
+
     fun load(): Game? {
         val saved = preferences.getString("game", null) ?: return null
         return try {

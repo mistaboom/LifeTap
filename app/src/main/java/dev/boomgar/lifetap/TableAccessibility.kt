@@ -17,6 +17,9 @@ private val wheelActions =
         Action.DICE,
         Action.THEMES,
         Action.PICK_THEME,
+        Action.PREFERENCES,
+        Action.TOGGLE_ROTATION,
+        Action.TOGGLE_FIRST_ROLL,
         Action.PENCIL,
         Action.ROLL_DIE,
         Action.CONFIRM,
@@ -136,15 +139,20 @@ internal class TableAccessibility(
                             dial != null -> "Close counter picker"
                             motion.wheel.outer == Action.THEMES && !game.playing ->
                                 "Close theme picker"
+                            motion.wheel.outer == Action.PREFERENCES && !game.playing ->
+                                "Back to theme picker"
                             motion.wheel.outer == Action.DISABLE -> "Cancel commander removal"
                             motion.wheel.outer != null -> "Back to table menu"
                             motion.wheel.open -> "Close table menu"
                             game.playing -> "Open table menu"
-                            else -> "Start game. Hold to choose a theme"
+                            else -> "Start game. Hold for themes and preferences"
                         }
                     Action.DISABLE -> "Remove all commanders"
                     Action.CONFIRM_DISABLE -> "Confirm removal of all commanders, damage and tax"
                     Action.DICE -> "Dice"
+                    Action.PREFERENCES -> "Preferences"
+                    Action.TOGGLE_ROTATION -> "Rotate life totals toward the player dealing commander damage"
+                    Action.TOGGLE_FIRST_ROLL -> "Roll for first player on start and restart"
                     Action.THEMES -> "Choose theme. Current theme, ${layout.theme.name}"
                     Action.PICK_THEME -> {
                         val sample = LifeTapTheme.byId(t.key)
@@ -156,10 +164,15 @@ internal class TableAccessibility(
                     }
                     Action.PENCIL -> "Edit layout"
                     Action.RESTART -> "Restart game"
-                    Action.CONFIRM -> "Confirm restart. Reset the game and roll for first player"
+                    Action.CONFIRM ->
+                        if (layout.preferences.rollForFirst)
+                            "Confirm restart. Reset the game and roll for first player"
+                        else "Confirm restart. Reset the game and start playing"
                     Action.CANCEL -> "Cancel"
                     Action.EDIT_LAYOUT ->
-                        "Confirm edit layout. Reset game progress and roll again on Start"
+                        if (layout.preferences.rollForFirst)
+                            "Confirm edit layout. Reset game progress and roll again on Start"
+                        else "Confirm edit layout. Reset game progress"
                     Action.ROLL_DIE ->
                         layout.dieResult
                             ?.takeIf { it.sides == t.sides }
@@ -215,7 +228,18 @@ internal class TableAccessibility(
                             "$damage damage from this commander. Deal one damage and subtract one life. Hold for ten."
                 }
         val readOnly = layout.readOnly(t)
-        node.className = if (readOnly) "android.widget.TextView" else "android.widget.Button"
+        node.className =
+            when {
+                t.checked != null -> "android.widget.Switch"
+                readOnly -> "android.widget.TextView"
+                else -> "android.widget.Button"
+            }
+        t.checked?.let {
+            node.isCheckable = true
+            node.checked =
+                if (it) AccessibilityNodeInfoCompat.CHECKED_STATE_TRUE
+                else AccessibilityNodeInfoCompat.CHECKED_STATE_FALSE
+        }
         node.isEnabled = motion.wheel.enabled(t.action) && (readOnly || layout.interactive(t))
         node.isSelected =
             t.action == motion.wheel.outer ||

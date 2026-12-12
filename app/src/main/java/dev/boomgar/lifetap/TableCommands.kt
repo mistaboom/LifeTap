@@ -19,11 +19,12 @@ internal class TableCommands(
             game.players.find { it.id == t.id }?.commanders?.size == 1
     }
 
-    fun activate(t: Target, held: Boolean = false) {
+    fun activate(t: Target, held: Boolean = false, rollForFirst: Boolean = true) {
         val game = current()
         when (t.action) {
-            Action.HUB -> if (!game.playing) change(game.start())
-            Action.CONFIRM -> if (game.playing) change(game.newGame().start())
+            Action.HUB -> if (!game.playing) change(game.start(rollForFirst = rollForFirst))
+            Action.CONFIRM ->
+                if (game.playing) change(game.newGame().start(rollForFirst = rollForFirst))
             Action.EDIT_LAYOUT -> if (game.playing) change(game.edit())
             Action.CONFIRM_DISABLE -> if (!game.playing) change(game.disableCommanders())
             Action.DAMAGE_TOTAL,
@@ -33,6 +34,9 @@ internal class TableCommands(
             Action.RESTART,
             Action.ROLL_DIE,
             Action.CANCEL,
+            Action.PREFERENCES,
+            Action.TOGGLE_ROTATION,
+            Action.TOGGLE_FIRST_ROLL,
             Action.THEMES,
             Action.PICK_THEME -> Unit
             Action.UP,

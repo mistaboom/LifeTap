@@ -23,6 +23,9 @@ internal enum class Action {
     PENCIL,
     THEMES,
     PICK_THEME,
+    PREFERENCES,
+    TOGGLE_ROTATION,
+    TOGGLE_FIRST_ROLL,
     ADD,
     REMOVE,
     DIVIDER,
@@ -58,6 +61,7 @@ internal data class Target(
     val ray: Int = -1,
     val sides: Int = 0,
     val key: String = "",
+    val checked: Boolean? = null,
 ) {
     val hitRadius
         get() = max(TableMetrics.minimumHitRadius, radius)
@@ -201,6 +205,7 @@ internal class TableLayout(
     val damageProgress: Float = 0f,
     val counterMenu: CounterMenu? = null,
     val theme: TableTheme = LifeTapTheme.default,
+    val preferences: TablePreferences = TablePreferences(),
 ) {
     val menuProgress = if (game.playing) menuProgress.coerceIn(0f, 1f) else 0f
     val board: Board =
@@ -217,12 +222,12 @@ internal class TableLayout(
     private val expandedRadius = TableMetrics.menuRadius * dialScale
     private val fullRadius = TableMetrics.outerMenuRadius * dialScale
     private val setupConfirmation = !game.playing && outer == Action.DISABLE
-    private val setupThemes = !game.playing && outer == Action.THEMES
+    val setupPicker = !game.playing && (outer == Action.THEMES || outer == Action.PREFERENCES)
     val outerProgress =
         if (
             counterMenu != null ||
                 setupConfirmation ||
-                setupThemes ||
+                setupPicker ||
                 (this.menuProgress == 1f && outer in branches)
         )
             outerProgress.coerceIn(0f, 1f)
@@ -233,7 +238,7 @@ internal class TableLayout(
     private val depth =
         when {
             counterMenu != null -> this.outerProgress * if (counterMenu.editing) 1f else 2f
-            setupThemes -> this.outerProgress * 2f
+            setupPicker -> this.outerProgress * 2f
             setupConfirmation -> this.outerProgress
             else -> this.menuProgress + this.outerProgress
         }
@@ -243,18 +248,25 @@ internal class TableLayout(
         ringRadius(
             hub.radius,
             expandedRadius,
-            if (setupThemes) this.outerProgress else this.menuProgress,
+            if (setupPicker) this.outerProgress else this.menuProgress,
         )
     val outerRadius =
         if (secondProgress > 0f) ringRadius(expandedRadius, fullRadius, secondProgress)
         else ringRadius(hub.radius, expandedRadius, firstProgress)
 
+    // In setup the six palette previews still dismiss like the hub. A seventh wedge
+    // gives access to preferences before the very first game.
     private val mainRing =
-        if (this.menuProgress == 0f) null
-        else {
-            DialRing(hub.radius, menuRadius, board.center, branches.size, -90f) { i, at, size ->
-                Target(branches[i], at, size)
-            }
+        when {
+            setupPicker && this.outerProgress > 0f ->
+                DialRing(hub.radius, menuRadius, board.center, theme.palette.size + 1, -90f) { i, at, size ->
+                    Target(if (i == theme.palette.size) Action.PREFERENCES else Action.HUB, at, size)
+                }
+            this.menuProgress > 0f ->
+                DialRing(hub.radius, menuRadius, board.center, branches.size, -90f) { i, at, size ->
+                    Target(branches[i], at, size)
+                }
+            else -> null
         }
 
     private fun outwardRing(count: Int, button: (Int, Pt, Float, Float) -> Target) =
@@ -265,6 +277,27 @@ internal class TableLayout(
     private val outerRing =
         when {
             this.outerProgress == 0f || counterMenu != null -> null
+            outer == Action.PREFERENCES ->
+                outwardRing(2) { i, at, size, angle ->
+                    if (i == 0)
+                        Target(
+                            Action.TOGGLE_ROTATION,
+                            at,
+                            size,
+                            angle = angle,
+                            caption = "Rotate totals",
+                            checked = preferences.rotateCommanderTotals,
+                        )
+                    else
+                        Target(
+                            Action.TOGGLE_FIRST_ROLL,
+                            at,
+                            size,
+                            angle = angle,
+                            caption = "Roll for first",
+                            checked = preferences.rollForFirst,
+                        )
+                }
             outer == Action.THEMES ->
                 outwardRing(LifeTapTheme.themes.size) { i, at, size, angle ->
                     val sample = LifeTapTheme.themes[i]
@@ -302,7 +335,7 @@ internal class TableLayout(
                 }
             }
         }
-    val menuButtons = mainRing?.buttons.orEmpty()
+    val menuButtons = mainRing?.buttons.orEmpty().filterNot { it.action == Action.HUB }
     val outerButtons = outerRing?.buttons.orEmpty()
 
     val commanders: Map<Int, CommanderDisplay> =
@@ -388,7 +421,7 @@ internal class TableLayout(
         if (damageSource == null) normalSeats
         else
             normalSeats.mapIndexed { i, seat ->
-                seat.linkTo(damageSource, board, i, damageProgress)
+                seat.linkTo(damageSource, board, i, damageProgress, preferences.rotateCommanderTotals)
             }
     val scorePills = seats.map {
         if (!game.playing || damageSource != null) it.scorePill() else null
@@ -396,7 +429,7 @@ internal class TableLayout(
     val targets =
         if (counterDial != null) counterDial.middle + counterDial.wedges
         else if (damageSource != null) seats.flatMap { it.controls }
-        else if (this.menuProgress == 1f || setupConfirmation || setupThemes)
+        else if (this.menuProgress == 1f || setupConfirmation || setupPicker)
             menuButtons + outerButtons + hub
         else seats.flatMap { it.controls } + dividers + hub
 
@@ -455,13 +488,13 @@ internal class TableLayout(
         }
         val distance = (point - board.center).length()
         if (distance <= hub.radius + if (rings.isEmpty()) 5f else 0f) return hub
-        if (setupThemes && distance <= menuRadius) return hub
         rings
             .firstOrNull { distance <= it.outer }
             ?.let {
-                return it.nearest(point)
+                val button = it.nearest(point)
+                return if (button.action == Action.HUB) hub else button
             }
-        if (setupConfirmation || setupThemes) return Target(Action.BACKGROUND, point, 0f)
+        if (setupConfirmation || setupPicker) return Target(Action.BACKGROUND, point, 0f)
         val index = board.hit(point)
         val seat = seats[index]
         if (!game.playing) {
@@ -499,6 +532,7 @@ internal class TableLayout(
     }
 
     companion object {
-        val branches = listOf(Action.DICE, Action.RESTART, Action.THEMES, Action.PENCIL)
+        val branches =
+            listOf(Action.DICE, Action.RESTART, Action.THEMES, Action.PREFERENCES, Action.PENCIL)
     }
 }

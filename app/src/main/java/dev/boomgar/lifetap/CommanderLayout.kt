@@ -10,6 +10,7 @@ internal fun SeatLayout.linkTo(
     board: Board,
     index: Int,
     progress: Float,
+    rotateTotals: Boolean,
 ): SeatLayout {
     val polygon = board.sectors[index].polygon
     val flags = controls.filter { it.action == Action.DAMAGE_TOTAL }
@@ -17,8 +18,9 @@ internal fun SeatLayout.linkTo(
     if (signs.isEmpty() || signs.first().id == source.id)
         return copy(controls = listOf(source) + flags)
 
-    val turn = (source.angle - rotation + 540f) % 360f - 180f
-    val facing = if (progress == 1f) source.angle else rotation + turn * progress
+    val targetAngle = if (rotateTotals) source.angle else rotation
+    val turn = (targetAngle - rotation + 540f) % 360f - 180f
+    val facing = if (progress == 1f) targetAngle else rotation + turn * progress
     val turned = turnFlags(flags, facing, board, polygon)
     val axis = direction(facing + 90f)
     val initial = size / M.scoreSize

@@ -54,9 +54,12 @@ internal class TableTheme(
     fun actionInk(action: Action): Int =
         when (action) {
             Action.DICE,
+            Action.TOGGLE_FIRST_ROLL,
             Action.ROLL_DIE -> accent
             Action.RESTART -> palette[1].ink
             Action.PENCIL -> palette[2].ink
+            Action.PREFERENCES,
+            Action.TOGGLE_ROTATION -> palette[3].ink
             Action.THEMES -> palette[4].ink
             else -> ink
         }

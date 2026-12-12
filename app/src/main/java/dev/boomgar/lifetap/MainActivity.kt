@@ -47,7 +47,11 @@ class MainActivity : ComponentActivity() {
                 AndroidView(
                     factory = { context ->
                         TableView(context, { game }, ::change) { next -> panel = next }
-                            .apply { onThemeChange = ::selectTheme }
+                            .apply {
+                                onThemeChange = ::selectTheme
+                                preferences = store.loadPreferences()
+                                onPreferencesChange = store::savePreferences
+                            }
                     },
                     modifier = Modifier.fillMaxSize(),
                     update = {

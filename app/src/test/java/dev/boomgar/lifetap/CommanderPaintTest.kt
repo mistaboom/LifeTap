@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import dev.boomgar.lifetap.LifeTapTheme.Board
 import dev.boomgar.lifetap.LifeTapTheme.Damage
 import dev.boomgar.lifetap.geometry.Pt
 import dev.boomgar.lifetap.geometry.direction
@@ -66,8 +67,8 @@ class CommanderPaintTest {
         val before = render(layout(game), radii)
         val midway = render(layout(game, source, .5f), radii)
         val active = render(layout(game, source), radii)
-        val inset = Damage.sectionInset
-        val half = Damage.bridgeWidth / 2f
+        val inset = Board.highlightInset
+        val half = Board.highlightWidth / 2f
         // Scan inward from the left edge, well away from either player's tools.
         val stripe = (0 until 20).filter { active.getPixel(it, 760) == ink }
         val expected = (inset - half).toInt() until (inset + half).toInt()
@@ -101,7 +102,7 @@ class CommanderPaintTest {
         val normal = Pt(-ray.y, ray.x) * (1f / ray.length())
         for (fraction in listOf(.5f, .7f, .9f)) {
             val divider = center + ray * fraction
-            val point = divider + normal * Damage.sectionInset
+            val point = divider + normal * Board.highlightInset
             assertEquals(
                 LifeTapTheme.default.tint(owner).ink,
                 image.getPixel(point.x.toInt(), point.y.toInt()),

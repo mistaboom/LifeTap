@@ -84,9 +84,9 @@ class DividerPaintTest {
         val ink = ColorUtils.compositeColors(table.theme.separator(), table.theme.ring)
         val width = LifeTapTheme.Board.separatorWidth
         val center = table.hub.at
-        val ray = direction(45f)
+        val ray = table.rings.first().separatorDirection(1)
         val middle = (table.hub.radius + table.menuRadius) / 2f
-        assertDivider(table, center + ray * middle, direction(135f), width, ink)
+        assertDivider(table, center + ray * middle, Pt(-ray.y, ray.x), width, ink)
         assertDivider(table, center + ray * table.menuRadius, ray, width, ink)
     }
 

@@ -41,6 +41,44 @@ class RestoreTest {
     }
 
     @Test
+    fun preferencesSurviveRecreationWithoutRewritingTheGameOrTheme() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("table", Context.MODE_PRIVATE)
+        val game = Game.create(2).start().dismissOpeningRoll().adjustLife(1, -5)
+        val store = GameStore(prefs)
+        store.save(game)
+        store.saveTheme(LifeTapTheme.themes.last())
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val clock = shadowOf(Looper.getMainLooper())
+        clock.idle()
+        val view = requireNotNull(table(controller.get().window.decorView))
+        val density = view.resources.displayMetrics.density
+        val ring = TableLayout(
+            game,
+            view.width / density,
+            view.height / density,
+            menuProgress = 1f,
+            outer = Action.PREFERENCES,
+            outerProgress = 1f,
+        )
+        assertEquals(TablePreferences(), view.preferences)
+        tap(view, ring.hub.at)
+        clock.idleFor(400, TimeUnit.MILLISECONDS)
+        tap(view, ring.menuButtons.single { it.action == Action.PREFERENCES }.at)
+        clock.idleFor(400, TimeUnit.MILLISECONDS)
+        ring.outerButtons.forEach { tap(view, it.at) }
+        val disabled = TablePreferences(rotateCommanderTotals = false, rollForFirst = false)
+        assertEquals(disabled, store.loadPreferences())
+        controller.recreate()
+        clock.idle()
+        val restored = requireNotNull(table(controller.get().window.decorView))
+        assertEquals(disabled, restored.preferences)
+        assertEquals(LifeTapTheme.themes.last(), restored.theme)
+        assertEquals(game.encode(), prefs.getString("game", null))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun comparingThemesKeepsTheRingOpenAndRestoresOnlyTheLastChoiceAlongsideTheSameGame() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("table", Context.MODE_PRIVATE)

@@ -66,6 +66,7 @@ internal object LifeTapTheme {
         const val counterKey = 15f
         const val start = 16f
         const val first = 18f
+        const val preference = 14f
         const val die = 21f
         const val dieResult = 26f
         // Fractions of the fitted text size keep the mark proportional even in narrow seats.
@@ -88,6 +89,9 @@ internal object LifeTapTheme {
         const val resultHalfHeight = 19f
         const val actionStroke = 3f
         const val slashGap = 5.5f
+        const val preferenceIconY = -8f
+        const val preferenceLabelY = 15f
+        const val preferenceLabelWidth = 92f
 
         // Blend against the disk once so overlapping strokes stay equally dim.
         fun iconInk(theme: TableTheme, action: Action, dim: Float): Int {
@@ -116,8 +120,6 @@ internal object LifeTapTheme {
     }
 
     object Damage {
-        const val bridgeWidth = 4f
-        const val sectionInset = 4f + bridgeWidth / 2f
         const val fadeToolsBy = .35f
         const val switchInkAt = .4f
         const val outline = 2f
@@ -135,7 +137,6 @@ internal object LifeTapTheme {
         const val frames = 9
         const val firstFrameMs = 55L
         const val slowdownMs = 12L
-        const val winnerStroke = 9f
         const val otherShade = 0x55000000
         const val badgeHalfWidth = 47f
         const val badgeHalfHeight = 15f
@@ -146,6 +147,8 @@ internal object LifeTapTheme {
         const val gradientReach = 1.24f
         // In board dp, independent of seat fitting and dial scale. Interior rules inherit it.
         const val dividerStroke = 2.5f
+        const val highlightWidth = 4f
+        const val highlightInset = 4f + highlightWidth / 2f
         const val separatorWidth = dividerStroke * .55f
         const val separatorOpacity = 140
         const val gripOffset = 48f

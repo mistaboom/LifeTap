@@ -576,6 +576,99 @@ class TableViewTest {
     }
 
     @Test
+    fun setupGearSkipsTheFirstRollAndRestartReturnsDirectlyToPlay() {
+        game = Game.create(2)
+        val picker = wheel(Action.THEMES)
+        val gear = picker.menuButtons.single { it.action == Action.PREFERENCES }
+        val first = wheel(Action.PREFERENCES).outerButtons.single { it.action == Action.TOGGLE_FIRST_ROLL }
+        hold(picker.hub.at)
+        settle()
+        tap(gear.at)
+        settle()
+        tap(first.at)
+        assertEquals(TablePreferences(rollForFirst = false), view.preferences)
+        assertFalse(game.playing)
+        tap(picker.hub.at)
+        settle()
+        tap(picker.outerButtons.last().at)
+        assertEquals(LifeTapTheme.themes.last(), view.theme)
+        tap(picker.hub.at)
+        settle()
+        tap(layout().hub.at)
+        assertTrue(game.playing)
+        assertNull(game.openingWinnerId)
+        tap(at(Action.DOWN))
+        assertEquals(39, game.players.first().life)
+
+        fun restart() {
+            tap(layout().hub.at)
+            settle()
+            choose(Action.RESTART)
+            tap(wheel(Action.RESTART).outerButtons.single { it.action == Action.CONFIRM }.at)
+        }
+        restart()
+        assertEquals(40, game.players.first().life)
+        assertFalse(game.showOpeningRoll)
+        assertTrue(game.openingRoll.isEmpty())
+        tap(at(Action.DOWN))
+        assertEquals(39, game.players.first().life)
+        tap(layout().hub.at)
+        settle()
+        choose(Action.PREFERENCES)
+        tap(first.at)
+        tap(Pt(40f, 70f))
+        settle()
+        restart()
+        assertTrue(game.showOpeningRoll)
+        assertNotNull(game.openingWinnerId)
+    }
+
+    @Test
+    fun preferenceSwitchesShareTalkBackAndTouchStateAndKeepTheWheelOpen() {
+        game = Game.create(2).start().dismissOpeningRoll().adjustLife(1, -7)
+        val initial = game
+        val ring = wheel(Action.PREFERENCES)
+        val rotation = ring.outerButtons.single { it.action == Action.TOGGLE_ROTATION }
+        val roll = ring.outerButtons.single { it.action == Action.TOGGLE_FIRST_ROLL }
+        fun node(t: Target) = requireNotNull(
+            view.accessibilityNodeProvider.createAccessibilityNodeInfo(t.virtualId(ring.targets.indexOf(t)))
+        )
+        tap(ring.hub.at)
+        settle()
+        choose(Action.PREFERENCES)
+        for (t in ring.outerButtons) {
+            assertTrue(node(t).isCheckable)
+            assertTrue(node(t).isChecked)
+            assertTrue(node(t).isClickable)
+        }
+        choose(Action.RESTART)
+        drag(rotation.at, roll.at)
+        assertEquals(TablePreferences(), view.preferences)
+        tap(rotation.at)
+        assertFalse(node(rotation).isChecked)
+        assertTrue(node(roll).isChecked)
+        assertTrue(view.accessibilityNodeProvider.performAction(
+            roll.virtualId(ring.targets.indexOf(roll)),
+            android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,
+            null,
+        ))
+        assertFalse(node(roll).isChecked)
+        tap(roll.at)
+        assertEquals(TablePreferences(rotateCommanderTotals = false), view.preferences)
+        tap(Pt(40f, 70f))
+        settle()
+        assertNull(panel)
+        assertEquals(initial, game)
+
+        // The upper player faces down. The lower player's own minus side still deals damage.
+        tap(at(Action.CROWN))
+        settle()
+        tap(Pt(206f, 840f))
+        assertEquals(39, game.players.last().life)
+        assertEquals(mapOf(2 to 1), game.players.first().commanders.single().damage)
+    }
+
+    @Test
     fun lastCrownUsesTheBoardConfirmationAndCannotStartTheGame() {
         game = pixelTable().addCommander(2)
         val initial = game
@@ -930,9 +1023,20 @@ class TableViewTest {
             TableLayout(pixel, 448f, 997f, outer = Action.DISABLE, outerProgress = 1f),
         )
         val playing = pixel.start(kotlin.random.Random(9))
+        render(
+            "pixel-t-setup-preferences",
+            TableLayout(
+                pixel,
+                448f,
+                997f,
+                outer = Action.PREFERENCES,
+                outerProgress = 1f,
+                preferences = TablePreferences(rotateCommanderTotals = false, rollForFirst = false),
+            ),
+        )
         val table = TableLayout(playing, 448f, 997f)
         render("pixel-t-play", table)
-        for (branch in listOf(Action.RESTART, Action.PENCIL, Action.DICE)) {
+        for (branch in listOf(Action.RESTART, Action.PENCIL, Action.DICE, Action.PREFERENCES)) {
             render(
                 "pixel-t-${branch.name.lowercase()}",
                 TableLayout(playing, 448f, 997f, table, 1f, branch, 1f),

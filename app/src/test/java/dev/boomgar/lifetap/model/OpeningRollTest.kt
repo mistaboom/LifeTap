@@ -6,6 +6,24 @@ import org.junit.Test
 
 class OpeningRollTest {
     @Test
+    fun skippingTheRollKeepsSetupAndCreatesNoResultOnStartOrRestart() {
+        val setup = Game.create(3).adjustCounter(2, "Poison", 2)
+        val first = setup.start(rollForFirst = false)
+        assertTrue(first.playing)
+        assertFalse(first.showOpeningRoll)
+        assertNull(first.openingWinnerId)
+        assertEquals(0L, first.openingRollNumber)
+        assertEquals(first, Game.decode(first.encode()))
+        assertEquals(setup, first.adjustCounter(2, "Poison", 1).edit())
+        val rolled = first.newGame().start()
+        assertTrue(rolled.showOpeningRoll)
+        val skipped = rolled.newGame().start(rollForFirst = false)
+        assertFalse(skipped.showOpeningRoll)
+        assertTrue(skipped.openingRoll.isEmpty())
+        assertEquals(rolled.openingRollNumber, skipped.openingRollNumber)
+    }
+
+    @Test
     fun visibilitySurvivesRestoreAndDismissalOnlyChangesVisibility() {
         val setup = Game.create()
         assertFalse(setup.showOpeningRoll)

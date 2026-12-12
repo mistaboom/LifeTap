@@ -8,7 +8,6 @@ import dev.boomgar.lifetap.LifeTapTheme.Pill
 import dev.boomgar.lifetap.LifeTapTheme.Samples
 import dev.boomgar.lifetap.LifeTapTheme.Text as Type
 import dev.boomgar.lifetap.geometry.Pt
-import dev.boomgar.lifetap.geometry.direction
 import dev.boomgar.lifetap.model.*
 import kotlin.math.roundToInt
 
@@ -66,8 +65,8 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
     protected fun Canvas.drawRings(layout: TableLayout, icon: Canvas.(Target) -> Unit) {
         at(layout.hub.at) {
             drawCircle(0f, 0f, layout.outerRadius, solid(theme.ring))
-            if (!layout.game.playing && layout.outer == Action.THEMES) previewSeats(layout)
-            else drawCircle(0f, 0f, layout.hub.radius, solid(theme.base))
+            if (layout.setupPicker) previewSeats(layout)
+            drawCircle(0f, 0f, layout.hub.radius, solid(theme.base))
             for (ring in layout.rings) {
                 if (ring.scale <= 0f) continue
                 separators(
@@ -84,6 +83,7 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
             if (ring.scale <= 0f) continue
             for (t in ring.buttons) at(t.at, t.angle, ring.scale) {
                 when (t.action) {
+                    Action.HUB -> Unit // Setup preview, already painted beneath the separators.
                     Action.CONFIRM,
                     Action.CONFIRM_DISABLE,
                     Action.EDIT_LAYOUT,
@@ -119,15 +119,16 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
         }
     }
 
-    /** Setup uses the spare inner band to preview all seats in joining order. */
+    /** Preview the joining order in the inner band, leaving one wedge for the gear. */
     private fun Canvas.previewSeats(layout: TableLayout) {
-        val r = layout.menuRadius
-        val sweep = 360f / theme.palette.size
-        val radius = (layout.hub.radius + r) / 2f
+        val ring = layout.rings.first()
+        val r = ring.outer
+        val sweep = 360f / ring.buttons.size
         theme.palette.forEachIndexed { i, tint ->
-            val angle = i * sweep - 90f
+            val offset = ring.buttons[i].at - layout.hub.at
+            val angle = offset.angle()
             drawArc(-r, -r, r, r, angle - sweep / 2f, sweep, true, solid(tint.light))
-            at(direction(angle) * radius, angle + 270f, layout.dialScale * layout.outerProgress) {
+            at(offset, angle + 270f, ring.scale) {
                 label(
                     layout.game.startingLife.toString(),
                     0f,
@@ -139,10 +140,8 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
                 )
             }
         }
-        drawCircle(0f, 0f, layout.hub.radius, solid(theme.base))
-        separators(layout.hub.radius, r, theme.palette.size, layout.outerProgress) { i ->
-            direction((i + .5f) * sweep - 90f)
-        }
+        if (layout.outer == Action.PREFERENCES)
+            drawCircle(0f, 0f, r, solid(faded(theme.base, 255 - Dial.inactiveOpacity)))
     }
 
     protected fun Canvas.closeMark(color: Int) =

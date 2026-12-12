@@ -30,6 +30,14 @@ internal class TableView(
     private val damage = motion.damage
     private val commands = TableCommands(current, change, show, ::tick, ::showDelta)
     private val accessibility = TableAccessibility(this, density, ::scene, motion, ::activate)
+    var onPreferencesChange: (TablePreferences) -> Unit = {}
+    var preferences = TablePreferences()
+        set(value) {
+            if (field == value) return
+            field = value
+            accessibility.invalidateRoot()
+            invalidate()
+        }
     var onThemeChange: (TableTheme) -> Unit = {}
     var theme: TableTheme = LifeTapTheme.default
         set(value) {
@@ -79,6 +87,7 @@ internal class TableView(
         return cached?.takeIf {
             it.game == game &&
                 it.theme == theme &&
+                it.preferences == preferences &&
                 it.menuProgress == wheel.progress &&
                 it.outer == wheel.outer &&
                 it.outerProgress == wheel.outerProgress &&
@@ -100,6 +109,7 @@ internal class TableView(
                     damage.progress,
                     wheel.counterMenu,
                     theme,
+                    preferences,
                 )
                 .also { cached = it }
     }
@@ -208,6 +218,8 @@ internal class TableView(
                 commands.activate(t, held)
                 if (t.action !in counterSteps || scene().counterDial?.value == 0) wheel.close()
             }
+            t.action == Action.HUB && wheel.standalone && wheel.outer == Action.PREFERENCES ->
+                wheel.back()
             t.action == Action.HUB && wheel.standalone -> wheel.close()
             t.action == Action.HUB && current().playing -> wheel.toggle()
             t.action == Action.HUB && held -> {
@@ -225,6 +237,14 @@ internal class TableView(
             }
             t.action == Action.CANCEL -> wheel.back()
             t.action in TableLayout.branches -> wheel.select(t.action)
+            t.action == Action.TOGGLE_ROTATION || t.action == Action.TOGGLE_FIRST_ROLL -> {
+                preferences =
+                    if (t.action == Action.TOGGLE_ROTATION)
+                        preferences.copy(rotateCommanderTotals = !preferences.rotateCommanderTotals)
+                    else preferences.copy(rollForFirst = !preferences.rollForFirst)
+                onPreferencesChange(preferences)
+                tick()
+            }
             t.action == Action.PICK_THEME -> {
                 val selected = LifeTapTheme.themes.first { it.id == t.key }
                 if (selected != theme) {
@@ -238,7 +258,12 @@ internal class TableView(
                 tick()
             }
             else -> {
-                commands.activate(t, held)
+                if (t.action == Action.CONFIRM || t.action == Action.EDIT_LAYOUT) {
+                    // Restart can go straight to play without an opening animation.
+                    clearDeltas()
+                    wheel.reset()
+                }
+                commands.activate(t, held, preferences.rollForFirst)
                 motion.sync(current())
             }
         }
