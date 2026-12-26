@@ -144,6 +144,39 @@ class CommanderLayoutTest {
     }
 
     @Test
+    fun twoTeamsCanSelectAndRestoreAllEightCommandersIndependently() {
+        var game = Game.create(2)
+        for (team in game.players) repeat(3) { game = game.addCommander(team.id) }
+        game = game.start(rollForFirst = false)
+        for ((index, team) in game.players.withIndex()) {
+            val opponent = game.players[1 - index].id
+            for ((i, commander) in team.commanders.withIndex()) {
+                game = game.setCasts(commander.id, i).adjustCommanderLife(commander.id, opponent, -i - 1)
+            }
+        }
+        val restored = Game.decode(game.encode())
+        assertEquals(game, restored)
+        val table = TableLayout(restored, 412f, 916f)
+        for ((index, team) in restored.players.withIndex()) {
+            assertEquals(30, team.life)
+            val opponent = restored.players[1 - index].id
+            val crowns = table.seat(team.id).controls.filter { it.action == Action.CROWN }
+            assertEquals(listOf("1", "2", "3", "4"), crowns.map { it.caption })
+            for ((i, crown) in crowns.withIndex()) {
+                assertEquals(crown, table.hit(crown.at))
+                val commander = team.commanders[i]
+                assertEquals(commander.id, crown.commander)
+                assertEquals(i * 2, commander.tax)
+                assertEquals(mapOf(opponent to i + 1), commander.damage)
+                val flag = table.seat(opponent).controls.single {
+                    it.action == Action.DAMAGE_TOTAL && it.commander == commander.id
+                }
+                assertEquals(flag, table.hit(flag.at))
+            }
+        }
+    }
+
+    @Test
     fun crowdedRowsMoveContinuouslyAsBothMenuRingsExpand() {
         var game = Game.create(6)
         for (p in game.players) game = game.addCommander(p.id)

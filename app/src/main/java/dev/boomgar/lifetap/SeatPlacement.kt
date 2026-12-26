@@ -203,7 +203,7 @@ internal class SeatPlacement(
         }
         if (row.size <= 1) return listOf(Group(row))
         val span = (row.size - 1) * M.controlStep / 2
-        return listOf(
+        val lines = listOf(
             Group(
                 row.mapIndexed { i, t -> t.copy(at = Pt(i * M.controlStep - span, 0f)) },
                 w = span,
@@ -213,6 +213,16 @@ internal class SeatPlacement(
                 h = span,
             ),
         )
+        if (row.size != 4) return lines
+        val half = M.controlStep / 2
+        val square = Group(
+            row.mapIndexed { i, t ->
+                t.copy(at = Pt(if (i % 2 == 0) -half else half, if (i < 2) -half else half))
+            },
+            w = half,
+            h = half,
+        )
+        return lines + square
     }
 }
 

@@ -188,14 +188,14 @@ internal class TableAccessibility(
                     Action.PRESET_DOWN -> "Previous starting life for everyone"
                     Action.ROTATE -> "Rotate 45 degrees"
                     Action.MORE ->
-                        if (layout.atCommanderLimit(t)) "Two commanders, maximum reached"
+                        if (layout.atCommanderLimit(t)) "${p?.commanders?.size} commanders, maximum reached"
                         else "Add commander"
                     Action.LESS ->
                         if (p?.commanders?.size == 1) "Remove all commanders"
                         else "Remove commander"
                     Action.COMMANDERS ->
                         when {
-                            layout.atCommanderLimit(t) -> "Two commanders"
+                            t.caption.isNotEmpty() -> "${t.caption} commanders"
                             p?.commanders?.size == 1 -> "Remove all commanders"
                             p?.commanders?.isEmpty() == true -> "Enable commanders for everyone"
                             else -> "Commanders"

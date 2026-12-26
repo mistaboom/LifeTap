@@ -184,7 +184,6 @@ class GameTest {
     fun partnersAreLocalAndRemovingLastCommanderIsGlobal() {
         val pair = game.addCommander(first.id)
         assertEquals(listOf(2, 1, 1, 1), pair.players.map { it.commanders.size })
-        assertEquals(pair, pair.addCommander(first.id))
         val single = pair.removeCommander(first.id, 1)
         assertEquals(listOf(commander), single.players.first().commanders.map { it.id })
         assertEquals(2, single.addCommander(first.id).players.first().commanders.size)
@@ -196,7 +195,7 @@ class GameTest {
     }
 
     @Test
-    fun olderSavesRetainTheFirstPairTheirHistoryAndCurrentLife() {
+    fun olderThreeCommanderSaveRetainsEveryCommanderTheirHistoryAndCurrentLife() {
         val legacy =
             """{
             "players":[
@@ -209,12 +208,15 @@ class GameTest {
         }"""
         val restored = Game.decode(legacy)
         assertEquals(
-            listOf(Commander(3, 1, mapOf(2 to 4)), Commander(5, 2, mapOf(2 to 6))),
+            listOf(
+                Commander(3, 1, mapOf(2 to 4)),
+                Commander(5, 2, mapOf(2 to 6)),
+                Commander(6, 3, mapOf(2 to 8)),
+            ),
             restored.players.first().commanders,
         )
         assertEquals(22, restored.players.last().life)
         assertEquals(restored, Game.decode(restored.encode()))
-        assertEquals(restored, restored.addCommander(1))
         assertEquals(7, restored.edit().addCommander(2).players.last().commanders.last().id)
     }
 

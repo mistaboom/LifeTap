@@ -29,18 +29,16 @@ internal abstract class BoardDrawing(val theme: TableTheme) {
     protected val bounds = Rect()
     protected val path = Path()
 
-    /**
-     * The same letter travels from a Blackout crown to each recipient's damage flag. Inverting the
-     * second partner still distinguishes the two commanders at one seat.
-     */
+    /** Team seats use matching commander numbers on the source crown and its damage flags. */
     protected fun Canvas.commanderSymbol(
         source: CommanderDisplay,
         color: Int,
         caption: String = "",
     ) {
-        if (!theme.monochrome) return crownLabel(caption, color)
+        val teamNumber = if (source.owner.commanders.size > 2) source.number.toString() else ""
+        if (!theme.monochrome) return crownLabel(caption.ifEmpty { teamNumber }, color)
         at(Pt(0f, -8f), scale = .63f) { crown(color) }
-        label(theme.tint(source.owner).label, 0f, 6f, Type.seatLetter, 19f, color)
+        label(theme.tint(source.owner).label + teamNumber, 0f, 6f, Type.seatLetter, 19f, color)
     }
 
     protected fun Canvas.crownLabel(caption: String, color: Int) {

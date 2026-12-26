@@ -209,11 +209,8 @@ class TableViewTest {
     }
 
     @Test
-    fun setupStopsAtTwoAndReenablesPlusWhenAPartnerIsRemoved() {
-        game = Game.create(3)
-        tap(at(Action.MORE))
-        val pair = game
-        assertEquals(listOf(2, 1, 1), game.players.map { it.commanders.size })
+    fun sharedSeatStopsAtFourAndReenablesPlusWhenACommanderIsRemoved() {
+        game = Game.create(2)
         fun canAdd(): Boolean {
             val table = layout()
             val plus = table.seat(1).controls.single { it.action == Action.MORE }
@@ -226,16 +223,22 @@ class TableViewTest {
             assertEquals(node.isEnabled, node.isClickable)
             return node.isEnabled
         }
+        repeat(3) {
+            assertTrue(canAdd())
+            tap(at(Action.MORE))
+        }
+        val full = game
+        assertEquals(listOf(4, 1), full.players.map { it.commanders.size })
         assertFalse(canAdd())
         tap(at(Action.MORE))
         tap(at(Action.COMMANDERS))
-        assertEquals(pair, game)
+        assertEquals(full, game)
         assertNull(panel)
         tap(at(Action.LESS))
-        assertEquals(1, game.players.first().commanders.size)
+        assertEquals(full.players.first().commanders.take(3), game.players.first().commanders)
         assertTrue(canAdd())
         tap(at(Action.MORE))
-        assertEquals(2, game.players.first().commanders.size)
+        assertEquals(4, game.players.first().commanders.size)
     }
 
     @Test

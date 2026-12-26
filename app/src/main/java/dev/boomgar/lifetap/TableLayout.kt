@@ -434,12 +434,12 @@ internal class TableLayout(
         else seats.flatMap { it.controls } + dividers + hub
 
     fun atCommanderLimit(t: Target) =
-        (t.action == Action.MORE || t.action == Action.COMMANDERS) &&
+        t.action == Action.MORE &&
             game.players.firstOrNull { it.id == t.id }?.commanders?.size == Game.MAX_COMMANDERS
 
     fun readOnly(t: Target) =
         (damageSource != null && t.action == Action.DAMAGE_TOTAL) ||
-            (t.action == Action.COMMANDERS && atCommanderLimit(t))
+            (t.action == Action.COMMANDERS && t.caption.isNotEmpty())
 
     fun interactive(t: Target) =
         !readOnly(t) &&

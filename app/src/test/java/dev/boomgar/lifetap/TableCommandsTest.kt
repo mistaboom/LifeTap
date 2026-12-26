@@ -74,7 +74,7 @@ class TableCommandsTest {
         assertEquals(enabled, game)
         assertNull(panel)
 
-        game = game.addCommander(crown.id)
+        repeat(Game.MAX_COMMANDERS - 1) { game = game.addCommander(crown.id) }
         assertFalse(commands.needsDisableConfirmation(crown))
         commands.activate(crown)
         assertNull(panel)

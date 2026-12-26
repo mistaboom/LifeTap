@@ -13,7 +13,7 @@ If you installed the original `v0.13.0` debug APK, finish your game and record a
 - Drag a dividing line or its buttons to resize the slices. The line snaps into place. With two seats, the whole dividing line rotates together.
 - Every divider has the same **+** and **−** actions. Adding a player appends the next seat and theme color. Removing a player drops the last seat and color. The dividers rebalance and the remaining seats keep their manually chosen orientations.
 - Each number follows the center of its slice. The crown sits toward the hub and the counters toward the outer edge, along the line through the middle of the slice. They shift when needed to clear other controls, rounded corners, or the camera.
-- Use the buttons beside a crown to add or remove commanders. Each seat can have up to two commanders under [rule 702.124g](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf#page=178). At two, **+** dims and **−** removes the second commander. Tapping the last crown or its minus opens a confirmation ring. The check removes all commanders, damage and tax for the table. The × cancels.
+- Use the buttons beside a crown to add or remove commanders. For Two-Headed Giant, use one seat per team and add up to four commanders to each shared life total. At four, **+** dims. **−** removes the last commander added to that seat. Tapping the last crown or its minus opens a confirmation ring. The check removes all commanders, damage and tax for the table. The × cancels.
 - Hold **Start** to choose a theme or tap the gear to set preferences before the first game.
 - Tap **Start** to lock the layout. By default, each seat rolls a different d20 value facing that player. The highest roll gets a **FIRST** badge and the same inset outline used for commander damage. Tap during the animation to reveal the result early. The result stays visible, even after reopening the app, until someone taps to dismiss it. That tap leaves life totals unchanged.
 
@@ -27,7 +27,7 @@ Tap your crown to deal commander damage. The center button shrinks away. The oth
 - Tap anywhere in **your unoutlined slice** to finish. Android Back also works. Everyone’s original orientation returns.
 - Each damage flag shows the source crown and its running total. While a crown is selected, its flag also shows zero. When you finish, regular counters return and only positive damage totals stay visible beside them.
 - To correct a recorded damage total during normal play, tap its flag. The same **+** and **−** ring used for counters opens facing the receiving player. These corrections leave life unchanged. Use the source crown when you want to change both damage and life.
-- The second partner uses inverted colors on both its crown and its damage circles.
+- The second and fourth crowns use inverted colors. Seats with three or four commanders show matching numbers on their crowns and damage flags.
 - Hold a crown during normal play to open its existing tax, cast and damage correction controls.
 
 ## Counters
@@ -37,7 +37,7 @@ Tap your crown to deal commander damage. The center button shrinks away. The oth
 - Tap the center number, tap outside the ring, or use Android Back to finish. The number slides back to its icon.
 - Adding flags leaves life totals, crowns and the stack button in place. Flags wrap or shrink to fit the available space. Only opening a central ring moves the surrounding controls.
 
-The app saves the current table locally and keeps the screen awake while open. For older saves with more than two commanders per seat, LifeTap keeps the first two and stores a local backup of the original save.
+The app saves the current table locally and keeps the screen awake while open. For older saves with more than four commanders per seat, LifeTap keeps the first four and stores a local backup of the original save.
 
 ## Table menu
 
@@ -70,7 +70,7 @@ Tap any sample to apply it immediately. The picker stays open so you can compare
 | Solar | Sunflower yellow, orange, and coral with dark lettering. |
 | Blackout | White totals on pure black, with gray dividers and controls. The palette picker still shows each theme in its own colors. |
 
-In Blackout, each seat gets a letter from A through F. Match the letter on a damage flag to the source crown. The second partner uses the same letter with the crown colors inverted.
+In Blackout, each seat gets a letter from A through F. Match the letter on a damage flag to the source crown. For seats with three or four commanders, the letter includes a commander number, such as A3.
 
 Saved selections of Paper, Fresco, or Sorbet now open in Grove. Arcade and Tide open in Ice, and Ember opens in Fire.
 

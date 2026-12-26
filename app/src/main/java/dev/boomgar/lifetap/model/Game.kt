@@ -281,7 +281,8 @@ data class Game(
     companion object {
         const val MIN_PLAYERS = 2
         const val MAX_PLAYERS = 6
-        const val MAX_COMMANDERS = 2
+        // A shared Two-Headed Giant seat can represent two players with two commanders each.
+        const val MAX_COMMANDERS = 4
         val startingLifePresets = listOf(20, 25, 30, 40, 60)
         private val json = Json {
             ignoreUnknownKeys = true
@@ -331,7 +332,7 @@ data class Game(
             val restored = if (game.playing) game else game.edit()
             if (seats.none { it.commanders.size > MAX_COMMANDERS }) return restored
 
-            // Keep the first pair, their history and the original ID sequence. Preserve life
+            // Keep the supported commanders, their history and the original ID sequence. Preserve life
             // exactly because past damage may have been recorded independently of life.
             return restored
                 .copy(
